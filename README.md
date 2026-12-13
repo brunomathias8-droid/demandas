@@ -24,6 +24,16 @@ App pessoal de gestão de demandas: registre o que precisa fazer, falar ou lembr
 - Orçamento: em Finanças › Resumo, cada categoria mostra o gasto do mês, o limite e a média dos 3 meses anteriores; aviso aos 85% e ao passar.
 - Atalho do iPhone: o mesmo atalho do WhatsApp aceita foto (inclusive HEIC) e PDF. Nota ou boleto é lançado direto em Finanças.
 
+## Agenda (passo 3 do app único)
+
+- SQL: `supabase/migrations/006_agenda.sql` (compromissos e calendários de fora).
+- **Agenda** no menu: compromissos do app, eventos do calendário do iPhone, tarefas com prazo e contas a pagar, dia a dia, de 2 em 2 semanas. No **Hoje**, a agenda do dia aparece no topo.
+- Compromissos: dia todo ou com hora, vários dias, repetição (dia, semana, mês, ano) com "só este dia", local, assunto e aviso antes (push, `api/notify.js`).
+- Botão do centro: "dentista quinta às 15h" vira compromisso; convite ou print com data e hora também. O Atalho do iPhone faz o mesmo.
+- Ler o iPhone: Ajustes › Calendários do iPhone dentro do app. Cola o link de "Calendário Público" do iCloud (ou o ICS do Google/Outlook). `api/calendars.js` lê, abre as repetições e converte para o seu fuso.
+- Mandar para o iPhone: o endereço de Ajustes › Agenda e contas no calendário do iPhone agora leva compromissos, tarefas com prazo e vencimentos.
+- Menu: Hoje · Agenda · + · Tarefas · Finanças. A Entrada fica em Tarefas (com o número no ícone) e no Hoje.
+
 ## Como funciona
 
 - **Sem configuração**, o app roda em modo local: os dados ficam só no navegador do aparelho.

@@ -110,9 +110,9 @@ export default async function handler(req, res) {
     const [y, m, d] = lp.date.split('-');
     const weekdayIdx = new Date(Date.UTC(+y, +m - 1, +d)).getUTCDay();
 
-    let items = []; let fin = [];
+    let items = []; let fin = []; let events = [];
     try {
-      ({ items, fin } = await classifyAll({ text: transcript, file, demands: demands || [], cards, nowLocal: `${d}/${m}/${y} ${lp.time}`, weekday: WEEK[weekdayIdx], todayISO: lp.date }));
+      ({ items, fin, events } = await classifyAll({ text: transcript, file, demands: demands || [], cards, nowLocal: `${d}/${m}/${y} ${lp.time}`, weekday: WEEK[weekdayIdx], todayISO: lp.date }));
     } catch (e) {
       console.error('classify', e);
       if (file) return reply(res, 200, friendly(e));
@@ -136,7 +136,14 @@ export default async function handler(req, res) {
       ]);
       if (e1 || e2) { console.error(e1 || e2); return reply(res, 500, 'Não consegui lançar no financeiro. Tente de novo.'); }
     }
-    if (!items.length && finLines.length) return reply(res, 200, `Lancei no financeiro:\n${finLines.join('\n')}\nConfira em Finanças.`);
+    const evLines = [];
+    if (events.length) {
+      const { error } = await db.from('events').insert(events.map((e) => ({ ...e, user_id: uid, remind_min: e.start_time ? 60 : null, source })));
+      if (!error) for (const e of events) evLines.push(`• ${e.title}, ${e.date.split('-').reverse().slice(0, 2).join('/')}${e.start_time ? ` às ${e.start_time}` : ''}`);
+      else console.error(error);
+    }
+    const extra = `${finLines.length ? `\nNo financeiro:\n${finLines.join('\n')}` : ''}${evLines.length ? `\nNa agenda:\n${evLines.join('\n')}` : ''}`;
+    if (!items.length && (finLines.length || evLines.length)) return reply(res, 200, `Pronto.${extra}`);
     if (!items.length && !transcript) return reply(res, 200, 'Não encontrei nota, boleto nem tarefa nesta imagem.');
 
     const nameOf = Object.fromEntries((demands || []).map((x) => [x.id, x.name]));
@@ -168,8 +175,7 @@ export default async function handler(req, res) {
       return `• ${r.title}${bits.length ? ` (${bits.join(', ')})` : ''}`;
     });
     const head = rows.length === 1 ? 'Na Entrada:' : `${rows.length} itens na Entrada:`;
-    const money_ = finLines.length ? `\nNo financeiro:\n${finLines.join('\n')}` : '';
-    return reply(res, 200, `${head}\n${lines.join('\n')}${money_}`);
+    return reply(res, 200, `${head}\n${lines.join('\n')}${extra}`);
   } catch (e) {
     console.error(e);
     return reply(res, e.code === 'too_big' ? 413 : 500, friendly(e));

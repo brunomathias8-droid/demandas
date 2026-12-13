@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { MAX_SECONDS, blobToBase64, defaultReminder, finToRecord, itemToTask, pickMime, prepareFile, sendCapture } from '../lib/capture';
 import { useFin } from '../lib/finStore';
+import { useAgenda } from '../lib/agendaStore';
 import { METHODS, categoriesFor, centsToInput, money, parseMoney } from '../lib/fin';
 import { dueLabel, reminderLabel } from '../lib/dates';
 import { getMic, idleMic } from '../lib/mic';
@@ -159,7 +160,35 @@ function FinCard({ item, cards, onChange }) {
   );
 }
 
-export default function Capture({ onClose, onManual, onManualTx, demandHint }) {
+function EventCard({ item, onChange }) {
+  const set = (patch) => onChange({ ...item, ...patch });
+  return (
+    <article className={`cap-card${item.include ? '' : ' is-off'}`}>
+      <div className="cap-card-top">
+        <button type="button" className="check" aria-pressed={item.include} aria-label={item.include ? 'Não incluir' : 'Incluir'} onClick={() => set({ include: !item.include })}>
+          <span className="check-box cap-check">{item.include && <IconCheck />}</span>
+        </button>
+        <div className="stack" style={{ gap: 4, flex: 1, minWidth: 0 }}>
+          <span className="cap-tag">Compromisso</span>
+          <input className="input" aria-label="Título" value={item.title} onChange={(e) => set({ title: e.target.value })} />
+        </div>
+      </div>
+      {item.include && (
+        <div className="cap-card-body">
+          <div className="inline-row">
+            <input className="input input-time" type="date" aria-label="Dia" value={item.date} onChange={(e) => set({ date: e.target.value })} />
+            <input className="input input-time" type="time" aria-label="Início" value={item.start_time || ''} onChange={(e) => set({ start_time: e.target.value || null })} />
+          </div>
+          {item.location && <div className="cap-notes">{item.location}</div>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+export default function Capture({ onClose, onManual, onManualTx, onManualEvent, demandHint }) {
+  const agenda = useAgenda();
+  const [evItems, setEvItems] = useState([]);
   const { cloud, activeDemands, addTask, showToast } = useStore();
   const fin = useFin();
   const [finItems, setFinItems] = useState([]);
@@ -213,7 +242,9 @@ export default function Capture({ onClose, onManual, onManualTx, demandHint }) {
       setItems(list);
       const fl = (res.fin || []).map((f) => ({ ...f, key: ++seq, include: true }));
       setFinItems(fl);
-      if (!list.length && !fl.length) {
+      const el = (res.events || []).map((e) => ({ ...e, key: ++seq, include: true }));
+      setEvItems(el);
+      if (!list.length && !fl.length && !el.length) {
         setText(res.transcript || payload.text || '');
         setPhase(res.transcript ? 'empty' : 'error');
         if (!res.transcript) setError(payload.file ? 'Não encontrei uma nota, um boleto ou uma tarefa neste arquivo.' : 'Não ouvi nada. Tente falar mais perto do microfone.');
@@ -313,7 +344,9 @@ export default function Capture({ onClose, onManual, onManualTx, demandHint }) {
       const { table, row } = finToRecord(f, { transcript, source });
       if (table === 'txs') fin.addTx(row); else fin.addBill(row);
     });
-    const n = chosen.length + money_.length;
+    const evs = evItems.filter((e) => e.include && e.title.trim() && e.date);
+    evs.forEach((e) => { const { key, include, ...row } = e; agenda.addEvent({ ...row, remind_min: row.start_time ? 60 : null, source }); });
+    const n = chosen.length + money_.length + evs.length;
     showToast(status === 'inbox' && chosen.length
       ? `${n} ${n === 1 ? 'item guardado' : 'itens guardados'}${money_.length ? '' : ' na Entrada'}`
       : `${n} ${n === 1 ? 'item salvo' : 'itens salvos'}`);
@@ -327,7 +360,7 @@ export default function Capture({ onClose, onManual, onManualTx, demandHint }) {
     onClose();
   };
 
-  const included = items.filter((i) => i.include).length + finItems.filter((f) => f.include).length;
+  const included = items.filter((i) => i.include).length + finItems.filter((f) => f.include).length + evItems.filter((e) => e.include).length;
 
   return (
     <div className="capture" role="dialog" aria-modal="true" aria-label="Capturar">
@@ -344,14 +377,15 @@ export default function Capture({ onClose, onManual, onManualTx, demandHint }) {
                 <button type="button" className="mic-btn" aria-label="Começar a falar" onClick={startRec}><IconMic size={46} /></button>
                 <div className="cap-lead">
                   <div className="cap-lead-title">Fale, escreva ou mande uma foto</div>
-                  <p>Tarefas, gastos, contas a pagar. Pode misturar. Foto de nota fiscal ou boleto vira lançamento.</p>
+                  <p>Tarefas, compromissos, gastos, contas a pagar. Pode misturar. Foto de nota fiscal ou boleto vira lançamento.</p>
                 </div>
                 <div className="cap-actions">
                   <button type="button" className="btn btn-soft" onClick={() => fileRef.current?.click()}><IconCamera size={20} />Foto de nota ou boleto</button>
                   <button type="button" className="btn btn-soft" onClick={() => setPhase('typing')}>Escrever</button>
                   <div className="foot-row">
-                    <button type="button" className="link-btn center btn-grow" onClick={onManual}>Nova tarefa</button>
-                    <button type="button" className="link-btn center btn-grow" onClick={onManualTx}>Novo lançamento</button>
+                    <button type="button" className="link-btn center btn-grow" onClick={onManual}>Tarefa</button>
+                    <button type="button" className="link-btn center btn-grow" onClick={onManualEvent}>Compromisso</button>
+                    <button type="button" className="link-btn center btn-grow" onClick={onManualTx}>Lançamento</button>
                   </div>
                 </div>
                 <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={pickFile} />
@@ -361,6 +395,7 @@ export default function Capture({ onClose, onManual, onManualTx, demandHint }) {
                 <div className="cap-lead-title">Captura inteligente indisponível</div>
                 <p>Ela funciona quando o app está conectado à sua conta. Neste modo, use os formulários.</p>
                 <button type="button" className="btn btn-primary" onClick={onManual}>Nova tarefa</button>
+                <button type="button" className="btn btn-soft" onClick={onManualEvent}>Novo compromisso</button>
                 <button type="button" className="btn btn-soft" onClick={onManualTx}>Novo lançamento</button>
               </div>
             )}
@@ -382,7 +417,7 @@ export default function Capture({ onClose, onManual, onManualTx, demandHint }) {
         {phase === 'typing' && (
           <div className="cap-type">
             <label className="field-label" htmlFor="cap-text">Escreva livremente</label>
-            <textarea id="cap-text" ref={textRef} className="input cap-textarea" rows={7} placeholder="Ex.: gastei 85 no posto no Nubank, pagar IPVA dia 20, ligar para o fornecedor amanhã às 10" value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea id="cap-text" ref={textRef} className="input cap-textarea" rows={7} placeholder="Ex.: dentista quinta às 15h, gastei 85 no posto no Nubank, pagar IPVA dia 20, ligar para o fornecedor amanhã" value={text} onChange={(e) => setText(e.target.value)} />
             <div className="foot-row">
               <button type="button" className="btn btn-ghost" onClick={() => setPhase('idle')}>Voltar</button>
               <button type="button" className="btn btn-primary btn-grow" disabled={!text.trim()} onClick={submitText}>Organizar</button>
@@ -408,7 +443,10 @@ export default function Capture({ onClose, onManual, onManualTx, demandHint }) {
               </div>
             )}
             {preview && <img className="cap-photo" src={preview} alt="Foto enviada" />}
-            <div className="muted cap-count">{items.length + finItems.length === 1 ? 'Encontrei 1 item.' : `Encontrei ${items.length + finItems.length} itens.`} Ajuste o que precisar.</div>
+            <div className="muted cap-count">{items.length + finItems.length + evItems.length === 1 ? 'Encontrei 1 item.' : `Encontrei ${items.length + finItems.length + evItems.length} itens.`} Ajuste o que precisar.</div>
+            {evItems.map((e) => (
+              <EventCard key={e.key} item={e} onChange={(n) => setEvItems((p) => p.map((x) => (x.key === n.key ? n : x)))} />
+            ))}
             {finItems.map((f) => (
               <FinCard key={f.key} item={f} cards={fin.activeCards} onChange={(n) => setFinItems((p) => p.map((x) => (x.key === n.key ? n : x)))} />
             ))}

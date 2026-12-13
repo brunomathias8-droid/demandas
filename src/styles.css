@@ -433,3 +433,11 @@ input, textarea { font: inherit; color: inherit; }
 .cat-bar.is-perto .cat-bar-track span { background: #FFB020; }
 .cat-bar.is-passou .cat-bar-track span { background: var(--warn); }
 .tone-warn-box { border-color: var(--warn); color: var(--warn); }
+
+/* ============ Agenda ============ */
+.ag-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; min-height: 52px; border-top: 1px solid var(--line); }
+.ag-row:first-child { border-top: 0; }
+.ag-time { width: 64px; flex: none; font-size: 13px; color: var(--muted); }
+.ag-bar { width: 4px; align-self: stretch; border-radius: 4px; flex: none; }
+.ag-task .bill-name::before { content: '○ '; color: var(--muted); }
+.month-name.no-cap { text-transform: none; }

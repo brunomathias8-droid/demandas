@@ -27,7 +27,7 @@ export default function CalendarSettings() {
 
   return (
     <section className="section">
-      <h2 className="section-title tone-muted">Contas no calendário do iPhone</h2>
+      <h2 className="section-title tone-muted">Agenda e contas no calendário do iPhone</h2>
       <div className="card settings-list">
         {token ? (
           <>
@@ -43,7 +43,7 @@ export default function CalendarSettings() {
           <input id="bills-time" className="input input-time" type="time" value={prof?.bills_alert_time || '09:00'} onChange={(e) => setTime(e.target.value || '09:00')} />
         </div>
       </div>
-      <p className="hint">Os vencimentos aparecem num calendário "Contas", que o iPhone atualiza sozinho. O aviso chega 3 dias antes, 1 dia antes e no dia, até você marcar como pago.</p>
+      <p className="hint">Compromissos criados no app, tarefas com prazo e vencimentos aparecem num calendário "Agenda e contas", que o iPhone atualiza sozinho. O aviso das contas chega 3 dias antes, 1 dia antes e no dia, até você marcar como pago.</p>
     </section>
   );
 }

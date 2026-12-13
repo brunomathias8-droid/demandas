@@ -21,3 +21,4 @@ export const IconTrash = (p) => (<svg {...base(p.size ?? 18)}><path d="M3 6h18M8
 export const IconEdit = (p) => (<svg {...base(p.size ?? 18)}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>);
 export const IconWallet = (p) => (<svg {...base(p.size)}><path d="M3 7a2 2 0 0 1 2-2h13v4" /><path d="M3 7v10a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z" /><circle cx="16" cy="14" r="1.2" fill="currentColor" /></svg>);
 export const IconCamera = (p) => (<svg {...base(p.size)}><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13.5" r="3.5" /></svg>);
+export const IconCalendar = (p) => (<svg {...base(p.size)}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>);

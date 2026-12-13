@@ -3,9 +3,24 @@ import { useStore } from '../lib/store';
 import { bucketize, dayDiff, greeting, todayLabel } from '../lib/dates';
 import TaskRow from '../components/TaskRow';
 import BillRow from '../components/BillRow';
+import { AgendaRow, useAgendaItems } from './Agenda';
 import { useFin } from '../lib/finStore';
 import { isoDate, money, upcomingBills } from '../lib/fin';
 import { IconGear, IconPlus, IconSearch } from '../components/Icons';
+
+/** Compromissos de hoje (do app e do iPhone). */
+function TodayAgenda({ onOpen, onGoAgenda }) {
+  const today = isoDate();
+  const days = useAgendaItems(today, today);
+  const items = days[0]?.items.filter((x) => x.type === 'event' || x.type === 'external') || [];
+  if (!items.length) return null;
+  return (
+    <section className="section">
+      <button type="button" className="section-title as-btn tone-accent" onClick={onGoAgenda}>Agenda de hoje <span className="count">{items.length}</span></button>
+      <div className="card list">{items.map((x) => <AgendaRow key={x.key} item={x} onOpen={(it) => onOpen(it, today)} />)}</div>
+    </section>
+  );
+}
 
 /** Contas atrasadas e as que vencem nos próximos 7 dias, no topo do dia. */
 function BillsWeek({ onOpenBill, onOpenTx, onGoFinance }) {
@@ -47,7 +62,7 @@ function Section({ title, tone, tasks, onOpen, collapsible, initiallyOpen = true
   );
 }
 
-export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, onSearch, onOpenBill, onOpenTx, onGoFinance, userName }) {
+export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, onSearch, onOpenBill, onOpenTx, onGoFinance, onOpenAgendaItem, onGoAgenda, userName }) {
   const { tasks } = useStore();
   const now = new Date();
   const b = useMemo(() => bucketize(tasks, now), [tasks]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,6 +98,7 @@ export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, on
         </button>
       </div>
 
+      <TodayAgenda onOpen={onOpenAgendaItem} onGoAgenda={onGoAgenda} />
       <BillsWeek onOpenBill={onOpenBill} onOpenTx={onOpenTx} onGoFinance={onGoFinance} />
 
       {nothing ? (

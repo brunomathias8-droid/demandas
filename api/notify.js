@@ -1,7 +1,34 @@
 // POST /api/notify — chamado a cada minuto pelo agendador do Supabase.
 // Envia lembretes vencidos e o resumo da manhã.
-import { adminClient, localParts, sendToUser, summarize, vapidKeys } from './_lib/server.js';
+import { adminClient, localParts, sendToUser, summarize, vapidKeys, zonedToISO } from './_lib/server.js';
+import { expandEvents } from '../src/lib/agenda.js';
+import { addDaysISO } from '../src/lib/fin.js';
 import { daysBetween, money, upcomingBills } from '../src/lib/fin.js';
+
+/** Aviso antes dos compromissos (remind_min minutos antes do início). */
+async function eventAlerts(db, keys, uid, subs, tz, now) {
+  const { data: evs, error } = await db.from('events').select('*').eq('user_id', uid).not('remind_min', 'is', null).not('start_time', 'is', null);
+  if (error || !evs?.length) return 0;
+  const today = localParts(now, tz).date;
+  const due = [];
+  for (const o of expandEvents(evs, addDaysISO(today, -1), addDaysISO(today, 2))) {
+    const start = new Date(zonedToISO(o.date, o.start, tz));
+    const at = new Date(+start - (o.event.remind_min || 0) * 60000);
+    if (now >= at && now - at < 30 * 60000 && now <= start) due.push({ o, start, key: `event:${o.event.id}:${o.date}` });
+  }
+  if (!due.length) return 0;
+  const { data: sent } = await db.from('fin_alerts_sent').select('key').eq('user_id', uid).in('key', due.map((x) => x.key));
+  const done = new Set((sent || []).map((x) => x.key));
+  let n = 0;
+  for (const x of due.filter((d) => !done.has(d.key))) {
+    const mins = Math.round((x.start - now) / 60000);
+    const when = mins <= 1 ? 'agora' : mins < 60 ? `em ${mins} min` : mins < 1440 ? `às ${x.o.start}` : `amanhã às ${x.o.start}`;
+    await sendToUser(db, keys, subs, { title: x.o.title, body: `${when}${x.o.location ? ` · ${x.o.location}` : ''}`, tag: x.key, url: '/?tab=agenda' });
+    await db.from('fin_alerts_sent').upsert({ user_id: uid, key: x.key }, { onConflict: 'user_id,key', ignoreDuplicates: true });
+    n++;
+  }
+  return n;
+}
 
 /** Contas que vencem em 3 dias, amanhã, hoje e as atrasadas (uma vez cada). Uma notificação por dia, no horário escolhido. */
 async function billAlerts(db, keys, uid, subs, prof, local) {
@@ -63,7 +90,7 @@ export default async function handler(req, res) {
   const tasksByUser = {};
   for (const t of openTasks || []) (tasksByUser[t.user_id] ||= []).push(t);
 
-  let reminders = 0; let mornings = 0; let bills = 0;
+  let reminders = 0; let mornings = 0; let bills = 0; let events = 0;
   const dayAgo = new Date(now.getTime() - 24 * 3600 * 1000);
 
   for (const uid of userIds) {
@@ -90,7 +117,10 @@ export default async function handler(req, res) {
       if (sent) reminders++;
     }
 
-    // 2) Contas a vencer, uma vez por dia
+    // 2) Compromissos que vão começar
+    try { events += await eventAlerts(db, keys, uid, subsByUser[uid], tz, now); } catch (e) { console.error('agenda', e); }
+
+    // 2b) Contas a vencer, uma vez por dia
     const nowLocal = localParts(now, tz);
     if (nowLocal.time >= (prof.bills_alert_time || '09:00') && prof.last_bills_on !== nowLocal.date) {
       try { bills += await billAlerts(db, keys, uid, subsByUser[uid], prof, nowLocal); } catch (e) { console.error('contas', e); }
@@ -118,5 +148,5 @@ export default async function handler(req, res) {
     }
   }
 
-  return res.status(200).json({ ok: true, users: userIds.length, reminders, mornings, bills });
+  return res.status(200).json({ ok: true, users: userIds.length, reminders, mornings, bills, events });
 }

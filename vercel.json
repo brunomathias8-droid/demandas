@@ -11,6 +11,9 @@
     },
     "api/ics.js": {
       "maxDuration": 15
+    },
+    "api/calendars.js": {
+      "maxDuration": 20
     }
   }
 }

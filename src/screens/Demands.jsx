@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { useStore } from '../lib/store';
 import { bucketize, dueLabel } from '../lib/dates';
-import { IconChevron, IconPlus } from '../components/Icons';
+import { IconChevron, IconInbox, IconPlus } from '../components/Icons';
 
-export default function Demands({ onOpenDemand, onNewDemand }) {
+export default function Demands({ onOpenDemand, onNewDemand, onGoInbox }) {
   const { activeDemands, tasks } = useStore();
 
   const stats = useMemo(() => {
@@ -19,14 +19,21 @@ export default function Demands({ onOpenDemand, onNewDemand }) {
     return m;
   }, [activeDemands, tasks]);
 
+  const inboxCount = tasks.filter((t) => t.status === 'inbox').length;
   const loose = tasks.filter((t) => t.status === 'open' && !t.demand_id).length;
 
   return (
     <div className="screen">
       <header className="screen-head">
-        <h1 className="display">Demandas</h1>
-        <button type="button" className="btn btn-soft" onClick={onNewDemand}><IconPlus size={16} />Nova</button>
+        <h1 className="display">Tarefas</h1>
+        <button type="button" className="btn btn-soft" onClick={onNewDemand}><IconPlus size={16} />Assunto</button>
       </header>
+      {inboxCount > 0 && (
+        <button type="button" className="card fin-callout" onClick={onGoInbox}>
+          <span><IconInbox size={18} /> <strong>{inboxCount}</strong> {inboxCount === 1 ? 'item' : 'itens'} na Entrada para organizar</span>
+          <IconChevron size={16} />
+        </button>
+      )}
       <p className="lede">Cada assunto guarda o histórico do que você precisa fazer, falar e lembrar.</p>
 
       <div className="stack">

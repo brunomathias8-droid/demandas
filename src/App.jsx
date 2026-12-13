@@ -13,8 +13,11 @@ import TaskSheet from './components/TaskSheet';
 import DemandSheet from './components/DemandSheet';
 import Capture from './components/Capture';
 import Finance from './screens/Finance';
+import Agenda from './screens/Agenda';
+import EventSheet from './components/EventSheet';
+import ExternalSheet from './components/ExternalSheet';
 import { BillSheet, CardSheet, TxSheet } from './components/FinSheets';
-import { IconGrid, IconInbox, IconPlus, IconSun, IconWallet } from './components/Icons';
+import { IconCalendar, IconGrid, IconPlus, IconSun, IconWallet } from './components/Icons';
 
 const THEME_COLOR = { escuro: '#0D0E11', calmo: '#F6F6F3', quente: '#F3ECE2' };
 const read = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -26,7 +29,7 @@ export default function App() {
 
   const [theme, setTheme] = useState(() => read('demandas.theme', 'escuro'));
   const [name, setName] = useState(() => read('demandas.name', 'Bruno'));
-  const [tab, setTab] = useState(() => (new URLSearchParams(location.search).get('tab') === 'financas' ? 'financas' : 'hoje'));
+  const [tab, setTab] = useState(() => (['financas', 'agenda'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'hoje'));
   const [detail, setDetail] = useState(undefined); // undefined = fechado; null = "sem demanda"; id
   const [settings, setSettings] = useState(false);
   const [taskSheet, setTaskSheet] = useState(null);
@@ -35,6 +38,8 @@ export default function App() {
   const [txSheet, setTxSheet] = useState(null);
   const [billSheet, setBillSheet] = useState(null);
   const [cardSheet, setCardSheet] = useState(null);
+  const [eventSheet, setEventSheet] = useState(null);
+  const [extSheet, setExtSheet] = useState(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -63,7 +68,8 @@ export default function App() {
   useEffect(() => {
     const onMsg = (e) => {
       if (e.data?.type === 'open-url') {
-        if (new URL(e.data.url, location.origin).searchParams.get('tab') === 'financas') { setTab('financas'); setDetail(undefined); setSettings(false); }
+        const t = new URL(e.data.url, location.origin).searchParams.get('tab');
+        if (t === 'financas' || t === 'agenda') { setTab(t); setDetail(undefined); setSettings(false); }
         const id = new URL(e.data.url, location.origin).searchParams.get('task');
         if (id) setPendingTask(id);
       }
@@ -88,6 +94,13 @@ export default function App() {
   const newTask = (defaults = {}) => setTaskSheet({ defaults });
   const go = (t) => { setTab(t); setDetail(undefined); setSettings(false); };
 
+  const openAgendaItem = (item, day) => {
+    if (item.type === 'event') setEventSheet({ event: item.event, day });
+    else if (item.type === 'task') openTask(item.task);
+    else if (item.type === 'bill') { if (item.bill.type === 'bill') setBillSheet({ bill: item.bill.bill }); else if (item.bill.type === 'tx') setTxSheet({ tx: item.bill.tx }); else go('financas'); }
+    else setExtSheet(item);
+  };
+
   let screen;
   if (settings) {
     screen = <Settings theme={theme} setTheme={setTheme} name={name} setName={setName} onBack={() => setSettings(false)} />;
@@ -106,9 +119,11 @@ export default function App() {
       <Today
         onOpenTask={openTask} onNewTask={newTask} onGoInbox={() => go('entrada')} onSettings={() => setSettings(true)}
         onSearch={() => go('buscar')} onOpenBill={(b) => setBillSheet({ bill: b })} onOpenTx={(t) => setTxSheet({ tx: t })}
-        onGoFinance={() => go('financas')} userName={name.trim()}
+        onGoFinance={() => go('financas')} onOpenAgendaItem={openAgendaItem} onGoAgenda={() => go('agenda')} userName={name.trim()}
       />
     );
+  } else if (tab === 'agenda') {
+    screen = <Agenda onNewEvent={(d) => setEventSheet({ defaults: d })} onOpenItem={openAgendaItem} />;
   } else if (tab === 'financas') {
     screen = (
       <Finance
@@ -118,7 +133,7 @@ export default function App() {
       />
     );
   } else if (tab === 'demandas') {
-    screen = <Demands onOpenDemand={(id) => setDetail(id)} onNewDemand={() => setDemandSheet({})} />;
+    screen = <Demands onOpenDemand={(id) => setDetail(id)} onNewDemand={() => setDemandSheet({})} onGoInbox={() => go('entrada')} />;
   } else if (tab === 'entrada') {
     screen = <Inbox onOpenTask={openTask} />;
   } else {
@@ -140,12 +155,12 @@ export default function App() {
 
       <nav className="tabbar" aria-label="Navegação principal">
         {navItem('hoje', 'Hoje', IconSun)}
-        {navItem('demandas', 'Tarefas', IconGrid)}
+        {navItem('agenda', 'Agenda', IconCalendar)}
         <button type="button" className="fab" aria-label="Adicionar: falar, escrever ou mandar foto" onClick={() => setCapture({ demandHint: detail || null })}>
           <IconPlus size={28} />
         </button>
+        {navItem('demandas', 'Tarefas', IconGrid, inboxCount)}
         {navItem('financas', 'Finanças', IconWallet)}
-        {navItem('entrada', 'Entrada', IconInbox, inboxCount)}
       </nav>
 
       {capture && (
@@ -154,11 +169,14 @@ export default function App() {
           onClose={() => setCapture(null)}
           onManual={() => { setCapture(null); newTask(fabDefaults); }}
           onManualTx={() => { setCapture(null); setTxSheet({ defaults: {} }); }}
+          onManualEvent={() => { setCapture(null); setEventSheet({ defaults: {} }); }}
         />
       )}
       {taskSheet && <TaskSheet key={taskSheet.task?.id || 'new'} task={taskSheet.task} defaults={taskSheet.defaults} onClose={() => setTaskSheet(null)} />}
       {txSheet && <TxSheet key={txSheet.tx?.id || 'new-tx'} tx={txSheet.tx} defaults={txSheet.defaults} onClose={() => setTxSheet(null)} />}
       {billSheet && <BillSheet key={billSheet.bill?.id || 'new-bill'} bill={billSheet.bill} defaults={billSheet.defaults} onClose={() => setBillSheet(null)} />}
+      {eventSheet && <EventSheet key={eventSheet.event?.id || 'new-ev'} event={eventSheet.event} day={eventSheet.day} defaults={eventSheet.defaults} onClose={() => setEventSheet(null)} />}
+      {extSheet && <ExternalSheet item={extSheet} onClose={() => setExtSheet(null)} />}
       {cardSheet && <CardSheet card={cardSheet.card} onClose={() => setCardSheet(null)} />}
       {demandSheet && <DemandSheet demand={demandSheet.demand} onClose={() => setDemandSheet(null)} onDeleted={() => setDetail(undefined)} />}
 

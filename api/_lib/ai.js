@@ -163,6 +163,22 @@ const TOOL_ALL = {
     type: 'object',
     properties: {
       items: TOOL.input_schema.properties.items,
+      compromissos: {
+        type: 'array',
+        description: 'Compromissos com dia marcado para estar em algum lugar ou com alguém: consulta, reunião, aula, voo, aniversário, festa.',
+        items: {
+          type: 'object',
+          properties: {
+            titulo: { type: 'string', description: 'Curto, sem verbo no infinitivo. Ex.: "Dentista", "Reunião com a Nexo".' },
+            data: { type: 'string', description: 'AAAA-MM-DD' },
+            inicio: { type: 'string', description: 'HH:MM ou vazio se for o dia todo' },
+            fim: { type: 'string', description: 'HH:MM ou vazio' },
+            local: { type: 'string', description: 'Vazio se não dito' },
+            demand_id: { type: 'string', description: 'id de uma das demandas, se for de trabalho de um assunto listado; senão vazio' }
+          },
+          required: ['titulo', 'data', 'inicio', 'fim', 'local', 'demand_id']
+        }
+      },
       financas: {
         type: 'array',
         items: {
@@ -186,7 +202,7 @@ const TOOL_ALL = {
         }
       }
     },
-    required: ['items', 'financas']
+    required: ['items', 'compromissos', 'financas']
   }
 };
 
@@ -207,6 +223,8 @@ Além de tarefas, a pessoa usa o app para controlar o dinheiro. Registre em "fin
 - Datas: hoje é ${todayISO}. Gasto sem data dita = hoje.
 - Uma foto que não é nota, boleto nem comprovante (ex.: um bilhete com afazeres) pode virar tarefas.
 - Se não houver nenhum movimento de dinheiro, "financas" fica vazio. Se não houver tarefas, "items" fica vazio.
+
+Compromissos: quando a pessoa vai estar num lugar ou com alguém num dia marcado (consulta, reunião, aula, voo, jantar, aniversário), registre em "compromissos" e não como tarefa. Ex.: "dentista quinta às 15h" = compromisso; "marcar o dentista" = tarefa. Convite, print de mensagem ou foto de cartaz com data e hora também viram compromisso.
 
 Cartões cadastrados:
 ${cardList}`;
@@ -249,7 +267,16 @@ export async function classifyAll({ text, file, demands, cards, nowLocal, weekda
   }
   content.push({ type: 'text', text: text ? `<entrada>\n${text}\n</entrada>` : '<entrada>(só o arquivo acima)</entrada>' });
   const input = await callTool({ system: systemAll({ demands, cards, nowLocal, weekday, todayISO }), tool: TOOL_ALL, content, maxTokens: 3000 });
-  return { items: cleanTasks(input.items, demands), fin: cleanFin(input.financas, cards) };
+  const ids = new Set(demands.map((d) => d.id));
+  const events = (Array.isArray(input.compromissos) ? input.compromissos : [])
+    .filter((e) => e && String(e.titulo || '').trim() && DATE_RE.test(e.data || ''))
+    .slice(0, 10)
+    .map((e) => ({
+      title: String(e.titulo).trim().slice(0, 200), date: e.data,
+      start_time: TIME_RE.test(e.inicio || '') ? e.inicio : null, end_time: TIME_RE.test(e.fim || '') ? e.fim : null,
+      location: String(e.local || '').trim().slice(0, 200) || null, demand_id: ids.has(e.demand_id) ? e.demand_id : null
+    }));
+  return { items: cleanTasks(input.items, demands), fin: cleanFin(input.financas, cards), events };
 }
 
 export function friendly(e) {
