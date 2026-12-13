@@ -86,18 +86,19 @@ Regras:
 10. Se a entrada não contém nenhuma demanda, retorne items vazio.`;
 }
 
-export async function classify({ text, demands, nowLocal, weekday }) {
+/** Chama o Claude com uma ferramenta obrigatória, tentando modelos alternativos. Devolve o input da ferramenta. */
+async function callTool({ system, tool, content, maxTokens = 2000 }) {
   const key = clean(process.env.ANTHROPIC_API_KEY);
   if (!key) throw Object.assign(new Error('ANTHROPIC_API_KEY ausente'), { code: 'config' });
   const models = [...new Set([ANTHROPIC_MODEL, 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-4-5'])];
   const body = (model) => JSON.stringify({
     model,
-    max_tokens: 2000,
+    max_tokens: maxTokens,
     temperature: 0,
-    system: systemPrompt({ demands, nowLocal, weekday }),
-    tools: [TOOL],
-    tool_choice: { type: 'tool', name: TOOL.name },
-    messages: [{ role: 'user', content: `<entrada>\n${text}\n</entrada>` }]
+    system,
+    tools: [tool],
+    tool_choice: { type: 'tool', name: tool.name },
+    messages: [{ role: 'user', content }]
   });
   let j; let lastErr;
   outer: for (const model of models) {
@@ -118,24 +119,137 @@ export async function classify({ text, demands, nowLocal, weekday }) {
   }
   if (!j) throw lastErr || new Error('Anthropic sem resposta');
   const block = (j.content || []).find((b) => b.type === 'tool_use');
-  const items = Array.isArray(block?.input?.items) ? block.input.items : [];
+  return block?.input || {};
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^\d{2}:\d{2}$/;
+const DT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+function cleanTasks(items, demands) {
   const ids = new Set(demands.map((d) => d.id));
-  const date = /^\d{4}-\d{2}-\d{2}$/;
-  const time = /^\d{2}:\d{2}$/;
-  const dt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
-  return items
+  return (Array.isArray(items) ? items : [])
     .filter((i) => i && typeof i.title === 'string' && i.title.trim())
     .slice(0, 20)
     .map((i) => ({
       title: i.title.trim().slice(0, 300),
       demand_id: ids.has(i.demand_id) ? i.demand_id : null,
       kind: ['fazer', 'falar', 'lembrar'].includes(i.kind) ? i.kind : 'fazer',
-      due_date: date.test(i.due_date || '') ? i.due_date : null,
-      due_time: time.test(i.due_time || '') ? i.due_time : null,
-      remind_at: dt.test(i.remind_at || '') ? i.remind_at : null,
+      due_date: DATE_RE.test(i.due_date || '') ? i.due_date : null,
+      due_time: TIME_RE.test(i.due_time || '') ? i.due_time : null,
+      remind_at: DT_RE.test(i.remind_at || '') ? i.remind_at : null,
       notes: typeof i.notes === 'string' && i.notes.trim() ? i.notes.trim().slice(0, 1000) : null,
       confidence: ['alta', 'media', 'baixa'].includes(i.confidence) ? i.confidence : 'media'
     }));
+}
+
+export async function classify({ text, demands, nowLocal, weekday }) {
+  const input = await callTool({
+    system: systemPrompt({ demands, nowLocal, weekday }),
+    tool: TOOL,
+    content: `<entrada>\n${text}\n</entrada>`
+  });
+  return cleanTasks(input.items, demands);
+}
+
+/* ------------------------------ captura completa: tarefas + financeiro, com foto ------------------------------ */
+const FIN_CATS = ['moradia', 'contas', 'mercado', 'transporte', 'saude', 'educacao', 'dividas', 'impostos', 'delivery', 'lazer', 'assinaturas', 'compras', 'cuidados', 'presentes', 'viagens', 'trabalho', 'outros', 'salario', 'extra', 'rendimentos', 'reembolso', 'outrasent'];
+const FIN_METHODS = ['pix', 'debito', 'cartao', 'boleto', 'dinheiro'];
+
+const TOOL_ALL = {
+  name: 'registrar',
+  description: 'Registra o que a pessoa mandou: tarefas/lembretes e movimentos financeiros (gastos, receitas, contas a pagar ou a receber).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      items: TOOL.input_schema.properties.items,
+      financas: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            tipo: { type: 'string', enum: ['gasto', 'receita', 'conta_pagar', 'conta_receber'], description: 'gasto/receita = já aconteceu. conta_pagar/conta_receber = vai vencer (boleto, fatura, cobrança, conta fixa).' },
+            descricao: { type: 'string', description: 'Nome da loja ou da conta, curto. Ex.: "Posto Shell", "Pão de Açúcar", "Conta de luz Enel".' },
+            valor: { type: 'number', description: 'Valor total em reais (ex.: 85.9). Numa nota, o total pago, não cada item.' },
+            data: { type: 'string', description: 'AAAA-MM-DD. Gasto/receita: dia da compra (hoje se não dito). Conta: dia do vencimento.' },
+            categoria: { type: 'string', enum: FIN_CATS },
+            forma: { type: 'string', enum: [...FIN_METHODS, ''], description: 'Vazio se não der para saber.' },
+            cartao_id: { type: 'string', description: 'id de um dos cartões listados, se a compra foi nesse cartão; senão vazio.' },
+            parcelas: { type: 'integer', description: 'Número de parcelas no cartão; 1 se à vista.' },
+            todo_mes: { type: 'boolean', description: 'true se for uma conta que se repete todo mês (aluguel, salário, escola, assinatura).' },
+            codigo_barras: { type: 'string', description: 'Linha digitável do boleto (só números), se aparecer; senão vazio.' },
+            pix: { type: 'string', description: 'Pix copia e cola ou chave Pix, se aparecer; senão vazio.' },
+            itens: { type: 'string', description: 'Resumo curto dos itens da nota, se houver (ex.: "arroz, café, detergente"); senão vazio.' },
+            confianca: { type: 'string', enum: ['alta', 'media', 'baixa'], description: 'Confiança na leitura do valor e da data.' }
+          },
+          required: ['tipo', 'descricao', 'valor', 'data', 'categoria', 'forma', 'cartao_id', 'parcelas', 'todo_mes', 'codigo_barras', 'pix', 'itens', 'confianca']
+        }
+      }
+    },
+    required: ['items', 'financas']
+  }
+};
+
+function systemAll({ demands, cards, nowLocal, weekday, todayISO }) {
+  const cardList = cards.length ? cards.map((c) => `- id: ${c.id}\n  nome: ${c.name}`).join('\n') : '(nenhum cartão cadastrado)';
+  return `${systemPrompt({ demands, nowLocal, weekday })}
+
+Além de tarefas, a pessoa usa o app para controlar o dinheiro. Registre em "financas" todo movimento de dinheiro:
+- "Gastei 85 no posto", "paguei 40 de Uber", foto de nota fiscal, cupom ou comprovante: tipo "gasto".
+- "Recebi 500 do cliente", "caiu o salário": tipo "receita".
+- Foto ou PDF de boleto, fatura ou cobrança, "tenho que pagar o IPVA dia 20": tipo "conta_pagar" com data = vencimento. Não crie também uma tarefa para pagar a mesma conta.
+- "Vou receber 2 mil do Fulano dia 10": tipo "conta_receber".
+- Nota fiscal ou cupom: um único gasto com o valor total pago e a data da nota; descrição = nome da loja (nome fantasia, curto); itens = resumo dos produtos. Desconto já abatido.
+- Boleto: leia a linha digitável completa (47 ou 48 dígitos, só números) e o vencimento. Se houver Pix copia e cola, copie inteiro.
+- Forma: "no crédito", "no cartão", nome de um cartão listado ou nota com "CRÉDITO" = "cartao" (com cartao_id se o cartão for identificável). "Débito" = "debito". Pix = "pix". Boleto = "boleto". Sem pista: vazio.
+- Parcelado ("em 3x", "3 vezes"): parcelas = 3 e valor = TOTAL da compra.
+- Categoria: escolha a mais provável (posto/Uber = transporte, supermercado = mercado, farmácia = saude, restaurante/iFood = delivery, Netflix/Spotify = assinaturas, luz/água/internet/gás = contas, aluguel/condomínio = moradia, IPVA/IPTU = impostos).
+- Datas: hoje é ${todayISO}. Gasto sem data dita = hoje.
+- Uma foto que não é nota, boleto nem comprovante (ex.: um bilhete com afazeres) pode virar tarefas.
+- Se não houver nenhum movimento de dinheiro, "financas" fica vazio. Se não houver tarefas, "items" fica vazio.
+
+Cartões cadastrados:
+${cardList}`;
+}
+
+function cleanFin(list, cards) {
+  const ids = new Set(cards.map((c) => c.id));
+  return (Array.isArray(list) ? list : [])
+    .filter((f) => f && Number.isFinite(Number(f.valor)) && Number(f.valor) > 0)
+    .slice(0, 20)
+    .map((f) => ({
+      tipo: ['gasto', 'receita', 'conta_pagar', 'conta_receber'].includes(f.tipo) ? f.tipo : 'gasto',
+      descricao: String(f.descricao || '').trim().slice(0, 120),
+      amount_cents: Math.round(Number(f.valor) * 100),
+      date: DATE_RE.test(f.data || '') ? f.data : null,
+      category: FIN_CATS.includes(f.categoria) ? f.categoria : 'outros',
+      method: FIN_METHODS.includes(f.forma) ? f.forma : null,
+      card_id: ids.has(f.cartao_id) ? f.cartao_id : null,
+      installments: Math.max(1, Math.min(48, parseInt(f.parcelas, 10) || 1)),
+      monthly: !!f.todo_mes,
+      barcode: String(f.codigo_barras || '').replace(/\D/g, '').slice(0, 60) || null,
+      pix: String(f.pix || '').trim().slice(0, 600) || null,
+      items: String(f.itens || '').trim().slice(0, 300) || null,
+      confidence: ['alta', 'media', 'baixa'].includes(f.confianca) ? f.confianca : 'media'
+    }));
+}
+
+export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+export const MAX_FILE_BYTES = 3.5 * 1024 * 1024;
+
+/** Texto e/ou arquivo (foto ou PDF) → { items (tarefas), fin (movimentos) }. */
+export async function classifyAll({ text, file, demands, cards, nowLocal, weekday, todayISO }) {
+  const content = [];
+  if (file?.data) {
+    const mime = String(file.mime || '').toLowerCase();
+    if (Buffer.from(file.data, 'base64').length > MAX_FILE_BYTES) throw Object.assign(new Error('Arquivo muito grande'), { code: 'file_big' });
+    if (mime === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: file.data } });
+    else if (IMAGE_TYPES.includes(mime)) content.push({ type: 'image', source: { type: 'base64', media_type: mime, data: file.data } });
+    else throw Object.assign(new Error('Tipo de arquivo não aceito'), { code: 'file_type' });
+  }
+  content.push({ type: 'text', text: text ? `<entrada>\n${text}\n</entrada>` : '<entrada>(só o arquivo acima)</entrada>' });
+  const input = await callTool({ system: systemAll({ demands, cards, nowLocal, weekday, todayISO }), tool: TOOL_ALL, content, maxTokens: 3000 });
+  return { items: cleanTasks(input.items, demands), fin: cleanFin(input.financas, cards) };
 }
 
 export function friendly(e) {
@@ -143,6 +257,8 @@ export function friendly(e) {
   const m = (e.message || '').toLowerCase();
   if (e.code === 'config') return 'Chave de IA não configurada na Vercel.';
   if (e.code === 'too_big') return 'Áudio muito longo. Grave até 3 minutos.';
+  if (e.code === 'file_big') return 'Arquivo muito grande. Mande uma foto ou um PDF de até 3 MB.';
+  if (e.code === 'file_type') return 'Mande uma foto (JPG, PNG) ou um PDF.';
   if (e.status === 401 || e.status === 403) return `Chave de IA inválida${who}. Confira na Vercel.`;
   if (e.status === 429 || m.includes('credit') || m.includes('quota') || m.includes('billing')) return `Crédito ou limite esgotado${who}. Adicione crédito na conta.`;
   if (e.status === 529 || e.status >= 500) return `O serviço de IA${who} está sobrecarregado. Tente de novo em instantes.`;

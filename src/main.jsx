@@ -1,13 +1,16 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { StoreProvider } from './lib/store';
+import { FinProvider } from './lib/finStore';
 import App from './App';
 import './styles.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <StoreProvider>
-      <App />
+      <FinProvider>
+        <App />
+      </FinProvider>
     </StoreProvider>
   </React.StrictMode>
 );

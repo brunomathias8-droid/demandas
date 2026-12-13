@@ -11,6 +11,15 @@ App pessoal de gestão de demandas: registre o que precisa fazer, falar ou lembr
 | 3 | Notificações no iPhone e resumo da manhã | Pronta |
 | 4 | Atalho do iPhone para enviar mensagens e áudios do WhatsApp | Pronta |
 
+## Financeiro (passo 2 do app único)
+
+- SQL: `supabase/migrations/004_financas.sql` (cartões, contas a pagar e a receber, lançamentos, avisos enviados, endereço do calendário).
+- Telas: **Finanças** (Resumo, Contas, Extrato, Cartões) e, no **Hoje**, as contas atrasadas e as que vencem em 7 dias, com "Paguei" num toque e o código do boleto para copiar.
+- Regras do RitMo: valores em centavos, regime de caixa (compra no cartão conta no mês em que a fatura vence), compra no dia do fechamento ou depois entra na fatura seguinte, pagar a fatura não é despesa nova. Cálculo em `src/lib/fin.js`, testado em `tests/fin.test.js` (`npm test`).
+- Botão do centro: fale, escreva ou mande a foto de uma nota fiscal, cupom, boleto ou PDF. O Claude lê e separa tarefas e movimentos de dinheiro; você confere antes de salvar.
+- Avisos: `api/notify.js` manda, uma vez por dia no horário escolhido (padrão 9:00), as contas que vencem em 3 dias, amanhã, hoje e as atrasadas, até serem marcadas como pagas. Contas em débito automático não avisam.
+- Calendário do iPhone: Ajustes › Contas no calendário do iPhone › Criar endereço › Assinar no iPhone. `api/ics.js` entrega os vencimentos do mês anterior aos próximos 3 meses.
+
 ## Como funciona
 
 - **Sem configuração**, o app roda em modo local: os dados ficam só no navegador do aparelho.

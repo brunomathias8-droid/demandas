@@ -1,6 +1,36 @@
 // POST /api/notify — chamado a cada minuto pelo agendador do Supabase.
 // Envia lembretes vencidos e o resumo da manhã.
 import { adminClient, localParts, sendToUser, summarize, vapidKeys } from './_lib/server.js';
+import { daysBetween, money, upcomingBills } from '../src/lib/fin.js';
+
+/** Contas que vencem em 3 dias, amanhã, hoje e as atrasadas (uma vez cada). Uma notificação por dia, no horário escolhido. */
+async function billAlerts(db, keys, uid, subs, prof, local) {
+  const [b, c, t, sent] = await Promise.all([
+    db.from('fin_bills').select('*').eq('user_id', uid).eq('active', true),
+    db.from('fin_cards').select('*').eq('user_id', uid).eq('active', true),
+    db.from('fin_transactions').select('id,date,kind,amount_cents,method,card_id,bill_id,ref_month,paid,category,description').eq('user_id', uid),
+    db.from('fin_alerts_sent').select('key').eq('user_id', uid).gte('sent_at', new Date(Date.now() - 70 * 864e5).toISOString())
+  ]);
+  if (b.error || c.error || t.error) return 0; // financeiro ainda não instalado
+  const done = new Set((sent.data || []).map((x) => x.key));
+  const items = upcomingBills({ bills: b.data, cards: c.data, txs: t.data }, local.date, 3).filter((x) => !x.auto);
+  const due = [];
+  for (const x of items) {
+    const n = daysBetween(local.date, x.due);
+    const stage = n < 0 ? 'late' : n === 0 ? 'd0' : n === 1 ? 'd1' : n === 3 ? 'd3' : null;
+    if (!stage) continue;
+    const key = `${x.key}:${stage}`;
+    if (!done.has(key)) due.push({ ...x, n, key });
+  }
+  if (!due.length) return 0;
+  const when = (n) => (n < 0 ? 'atrasada' : n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`);
+  const line = (x) => `${x.name} ${money(x.left ?? x.amount)} (${when(x.n)})`;
+  const late = due.filter((x) => x.n < 0).length; const today = due.filter((x) => x.n === 0).length;
+  const title = late ? `${late} ${late === 1 ? 'conta atrasada' : 'contas atrasadas'}` : today ? `${today === 1 ? 'Conta vence' : `${today} contas vencem`} hoje` : 'Contas a vencer';
+  const sentN = await sendToUser(db, keys, subs, { title, body: due.slice(0, 5).map(line).join(' · '), tag: 'contas', url: '/?tab=financas' });
+  await db.from('fin_alerts_sent').upsert(due.map((x) => ({ user_id: uid, key: x.key })), { onConflict: 'user_id,key', ignoreDuplicates: true });
+  return sentN ? due.length : 0;
+}
 
 const hhmm = (d, tz) => localParts(d, tz).time.replace(/^0/, '');
 
@@ -33,7 +63,7 @@ export default async function handler(req, res) {
   const tasksByUser = {};
   for (const t of openTasks || []) (tasksByUser[t.user_id] ||= []).push(t);
 
-  let reminders = 0; let mornings = 0;
+  let reminders = 0; let mornings = 0; let bills = 0;
   const dayAgo = new Date(now.getTime() - 24 * 3600 * 1000);
 
   for (const uid of userIds) {
@@ -60,7 +90,14 @@ export default async function handler(req, res) {
       if (sent) reminders++;
     }
 
-    // 2) Resumo da manhã, uma vez por dia no horário escolhido
+    // 2) Contas a vencer, uma vez por dia
+    const nowLocal = localParts(now, tz);
+    if (nowLocal.time >= (prof.bills_alert_time || '09:00') && prof.last_bills_on !== nowLocal.date) {
+      try { bills += await billAlerts(db, keys, uid, subsByUser[uid], prof, nowLocal); } catch (e) { console.error('contas', e); }
+      await db.from('profiles').upsert({ user_id: uid, tz, last_bills_on: nowLocal.date }, { onConflict: 'user_id' });
+    }
+
+    // 3) Resumo da manhã, uma vez por dia no horário escolhido
     const local = localParts(now, tz);
     if (prof.morning_enabled !== false && local.time >= (prof.morning_time || '07:30')
       && prof.last_morning_on !== local.date && (sum.late || sum.today)) {
@@ -81,5 +118,5 @@ export default async function handler(req, res) {
     }
   }
 
-  return res.status(200).json({ ok: true, users: userIds.length, reminders, mornings });
+  return res.status(200).json({ ok: true, users: userIds.length, reminders, mornings, bills });
 }

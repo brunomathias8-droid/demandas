@@ -12,7 +12,9 @@ import Login from './screens/Login';
 import TaskSheet from './components/TaskSheet';
 import DemandSheet from './components/DemandSheet';
 import Capture from './components/Capture';
-import { IconGrid, IconInbox, IconMic, IconSearch, IconSun } from './components/Icons';
+import Finance from './screens/Finance';
+import { BillSheet, CardSheet, TxSheet } from './components/FinSheets';
+import { IconGrid, IconInbox, IconPlus, IconSun, IconWallet } from './components/Icons';
 
 const THEME_COLOR = { escuro: '#0D0E11', calmo: '#F6F6F3', quente: '#F3ECE2' };
 const read = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -24,12 +26,15 @@ export default function App() {
 
   const [theme, setTheme] = useState(() => read('demandas.theme', 'escuro'));
   const [name, setName] = useState(() => read('demandas.name', 'Bruno'));
-  const [tab, setTab] = useState('hoje');
+  const [tab, setTab] = useState(() => (new URLSearchParams(location.search).get('tab') === 'financas' ? 'financas' : 'hoje'));
   const [detail, setDetail] = useState(undefined); // undefined = fechado; null = "sem demanda"; id
   const [settings, setSettings] = useState(false);
   const [taskSheet, setTaskSheet] = useState(null);
   const [demandSheet, setDemandSheet] = useState(null);
   const [capture, setCapture] = useState(null);
+  const [txSheet, setTxSheet] = useState(null);
+  const [billSheet, setBillSheet] = useState(null);
+  const [cardSheet, setCardSheet] = useState(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -58,6 +63,7 @@ export default function App() {
   useEffect(() => {
     const onMsg = (e) => {
       if (e.data?.type === 'open-url') {
+        if (new URL(e.data.url, location.origin).searchParams.get('tab') === 'financas') { setTab('financas'); setDetail(undefined); setSettings(false); }
         const id = new URL(e.data.url, location.origin).searchParams.get('task');
         if (id) setPendingTask(id);
       }
@@ -96,7 +102,21 @@ export default function App() {
       />
     );
   } else if (tab === 'hoje') {
-    screen = <Today onOpenTask={openTask} onNewTask={newTask} onGoInbox={() => go('entrada')} onSettings={() => setSettings(true)} userName={name.trim()} />;
+    screen = (
+      <Today
+        onOpenTask={openTask} onNewTask={newTask} onGoInbox={() => go('entrada')} onSettings={() => setSettings(true)}
+        onSearch={() => go('buscar')} onOpenBill={(b) => setBillSheet({ bill: b })} onOpenTx={(t) => setTxSheet({ tx: t })}
+        onGoFinance={() => go('financas')} userName={name.trim()}
+      />
+    );
+  } else if (tab === 'financas') {
+    screen = (
+      <Finance
+        onNewTx={(d) => setTxSheet({ defaults: d })} onOpenTx={(t) => setTxSheet({ tx: t })}
+        onNewBill={(d) => setBillSheet({ defaults: d })} onOpenBill={(b) => setBillSheet({ bill: b })}
+        onNewCard={() => setCardSheet({})} onEditCard={(c) => setCardSheet({ card: c })}
+      />
+    );
   } else if (tab === 'demandas') {
     screen = <Demands onOpenDemand={(id) => setDetail(id)} onNewDemand={() => setDemandSheet({})} />;
   } else if (tab === 'entrada') {
@@ -120,12 +140,12 @@ export default function App() {
 
       <nav className="tabbar" aria-label="Navegação principal">
         {navItem('hoje', 'Hoje', IconSun)}
-        {navItem('demandas', 'Demandas', IconGrid)}
-        <button type="button" className="fab" aria-label="Capturar: falar ou escrever" onClick={() => setCapture({ demandHint: detail || null })}>
-          <IconMic size={26} />
+        {navItem('demandas', 'Tarefas', IconGrid)}
+        <button type="button" className="fab" aria-label="Adicionar: falar, escrever ou mandar foto" onClick={() => setCapture({ demandHint: detail || null })}>
+          <IconPlus size={28} />
         </button>
+        {navItem('financas', 'Finanças', IconWallet)}
         {navItem('entrada', 'Entrada', IconInbox, inboxCount)}
-        {navItem('buscar', 'Buscar', IconSearch)}
       </nav>
 
       {capture && (
@@ -133,9 +153,13 @@ export default function App() {
           demandHint={capture.demandHint}
           onClose={() => setCapture(null)}
           onManual={() => { setCapture(null); newTask(fabDefaults); }}
+          onManualTx={() => { setCapture(null); setTxSheet({ defaults: {} }); }}
         />
       )}
       {taskSheet && <TaskSheet key={taskSheet.task?.id || 'new'} task={taskSheet.task} defaults={taskSheet.defaults} onClose={() => setTaskSheet(null)} />}
+      {txSheet && <TxSheet key={txSheet.tx?.id || 'new-tx'} tx={txSheet.tx} defaults={txSheet.defaults} onClose={() => setTxSheet(null)} />}
+      {billSheet && <BillSheet key={billSheet.bill?.id || 'new-bill'} bill={billSheet.bill} defaults={billSheet.defaults} onClose={() => setBillSheet(null)} />}
+      {cardSheet && <CardSheet card={cardSheet.card} onClose={() => setCardSheet(null)} />}
       {demandSheet && <DemandSheet demand={demandSheet.demand} onClose={() => setDemandSheet(null)} onDeleted={() => setDetail(undefined)} />}
 
       {toast && (

@@ -388,3 +388,44 @@ input, textarea { font: inherit; color: inherit; }
 .wa-steps { margin: 0; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--muted); }
 .wa-steps strong { color: var(--text); font-weight: 600; }
 .wa-steps li::marker { color: var(--accent-ink); font-weight: 700; }
+
+/* ============ Finanças ============ */
+.head-actions { display: flex; gap: 4px; }
+.screen > .segmented { margin-top: 4px; }
+.month-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.month-name { font-weight: 600; text-transform: capitalize; min-height: 40px; padding: 0 12px; border-radius: 10px; }
+.money-input { position: relative; }
+.money-prefix { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; pointer-events: none; }
+.input.money { padding-left: 46px; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.money-n { font-size: 16px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.bill-row { border-top: 1px solid var(--line); padding: 4px 0 8px; }
+.bill-row:first-child { border-top: 0; }
+.card-pad .bill-row { border-top: 1px solid var(--line); margin-top: 8px; }
+.bill-main, .tx-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 14px 4px; min-height: 52px; }
+.tx-row { padding-bottom: 10px; border-top: 1px solid var(--line); }
+.tx-row:first-child { border-top: 0; }
+.bill-icon { font-size: 20px; width: 28px; text-align: center; flex: none; }
+.bill-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bill-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bill-sub { font-size: 13px; color: var(--muted); }
+.bill-amount { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bill-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 14px 4px 54px; flex-wrap: wrap; }
+.bill-row.is-done .bill-name, .bill-row.is-done .bill-amount { color: var(--muted); text-decoration: line-through; }
+.bill-row.is-late .bill-icon { filter: saturate(1.4); }
+.fin-callout { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 14px; text-align: left; font-size: 15px; }
+.cat-bars { padding: 6px 14px 12px; }
+.cat-bar { padding-top: 10px; }
+.cat-bar-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 6px; }
+.cat-bar-track { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.cat-bar-track span { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.row-end { display: flex; justify-content: flex-end; }
+.search-in { min-height: 44px; }
+.card-pad { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.inv-total { font-family: var(--display); font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.small { font-size: 13px; }
+.limit { display: flex; flex-direction: column; gap: 6px; }
+.splash-inline { display: flex; justify-content: center; padding: 40px 0; }
+.cap-fin .cap-fin-amount { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cap-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--accent-ink); }
+.cap-photo { width: 100%; max-height: 180px; object-fit: contain; border-radius: var(--r-sm); background: var(--surface-2); }
+.cap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

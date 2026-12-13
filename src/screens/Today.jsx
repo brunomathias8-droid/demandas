@@ -2,7 +2,29 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { bucketize, dayDiff, greeting, todayLabel } from '../lib/dates';
 import TaskRow from '../components/TaskRow';
-import { IconGear, IconPlus } from '../components/Icons';
+import BillRow from '../components/BillRow';
+import { useFin } from '../lib/finStore';
+import { isoDate, money, upcomingBills } from '../lib/fin';
+import { IconGear, IconPlus, IconSearch } from '../components/Icons';
+
+/** Contas atrasadas e as que vencem nos próximos 7 dias, no topo do dia. */
+function BillsWeek({ onOpenBill, onOpenTx, onGoFinance }) {
+  const fin = useFin();
+  const today = isoDate();
+  const items = useMemo(() => upcomingBills({ bills: fin.bills, txs: fin.txs, cards: fin.activeCards }, today, 7), [fin.bills, fin.txs, fin.activeCards, today]);
+  if (!items.length) return null;
+  const late = items.filter((x) => x.status === 'vencido').length;
+  const total = items.reduce((a, x) => a + (x.left ?? x.amount), 0);
+  const open = (x) => { if (x.type === 'bill') onOpenBill(x.bill); else if (x.type === 'tx') onOpenTx(x.tx); else onGoFinance(); };
+  return (
+    <section className="section">
+      <button type="button" className={`section-title as-btn tone-${late ? 'warn' : 'accent'}`} onClick={onGoFinance}>
+        {late ? 'Contas atrasadas e da semana' : 'Contas da semana'} <span className="count">{money(total)}</span>
+      </button>
+      <div className="card list">{items.map((x) => <BillRow key={x.key} item={x} onOpen={open} today={today} />)}</div>
+    </section>
+  );
+}
 
 function Section({ title, tone, tasks, onOpen, collapsible, initiallyOpen = true }) {
   const [open, setOpen] = useState(initiallyOpen);
@@ -25,7 +47,7 @@ function Section({ title, tone, tasks, onOpen, collapsible, initiallyOpen = true
   );
 }
 
-export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, userName }) {
+export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, onSearch, onOpenBill, onOpenTx, onGoFinance, userName }) {
   const { tasks } = useStore();
   const now = new Date();
   const b = useMemo(() => bucketize(tasks, now), [tasks]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -40,7 +62,10 @@ export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, us
           <div className="eyebrow">{todayLabel(now)}</div>
           <h1 className="display">{greeting(now)}{userName ? `, ${userName}` : ''}</h1>
         </div>
-        <button type="button" className="icon-btn" aria-label="Ajustes" onClick={onSettings}><IconGear /></button>
+        <div className="head-actions">
+          <button type="button" className="icon-btn" aria-label="Buscar" onClick={onSearch}><IconSearch /></button>
+          <button type="button" className="icon-btn" aria-label="Ajustes" onClick={onSettings}><IconGear /></button>
+        </div>
       </header>
 
       <div className="stats">
@@ -57,6 +82,8 @@ export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, us
           <div className="stat-l">na entrada</div>
         </button>
       </div>
+
+      <BillsWeek onOpenBill={onOpenBill} onOpenTx={onOpenTx} onGoFinance={onGoFinance} />
 
       {nothing ? (
         <div className="empty">
