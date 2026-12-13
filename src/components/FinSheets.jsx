@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Sheet from './Sheet';
 import { useFin } from '../lib/finStore';
 import { useStore } from '../lib/store';
-import { METHODS, categoriesFor, centsToInput, isoDate, monthOf, parseMoney } from '../lib/fin';
+import { METHODS, categoriesFor, centsToInput, isoDate, money, monthOf, parseMoney } from '../lib/fin';
 import { IconTrash } from './Icons';
 
 /* ------------------------------ pedaços de formulário ------------------------------ */
@@ -246,6 +246,35 @@ export function CardSheet({ card, onClose }) {
         <input id="c-due" className="input input-time" type="number" min="1" max="31" inputMode="numeric" value={due} onChange={(e) => setDue(e.target.value)} />
       </div>
       <div className="hint">Compra feita no dia do fechamento ou depois entra na fatura seguinte.</div>
+    </Sheet>
+  );
+}
+
+/* ------------------------------ limite do mês de uma categoria ------------------------------ */
+export function BudgetSheet({ row, onClose }) {
+  const { setBudget } = useFin();
+  const [amount, setAmount] = useState(centsToInput(row.budget || null));
+  const cents = parseMoney(amount);
+  const save = (v) => { setBudget(row.cat, v); onClose(); };
+  return (
+    <Sheet
+      title={`${row.cat.icon} ${row.cat.name}`}
+      onClose={onClose}
+      footer={(
+        <div className="foot-row">
+          {row.budget > 0 && <button type="button" className="btn btn-ghost" onClick={() => save(0)}>Sem limite</button>}
+          <button type="button" className="btn btn-primary btn-grow" disabled={cents === null} onClick={() => save(cents)}>Salvar</button>
+        </div>
+      )}
+    >
+      <Field label="Limite por mês" htmlFor="bg-amount"><MoneyInput id="bg-amount" value={amount} onChange={setAmount} autoFocus /></Field>
+      {row.avg > 0 && (
+        <div className="chips-wrap">
+          <button type="button" className="pill pill-sm" onClick={() => setAmount(centsToInput(Math.ceil(row.avg / 1000) * 1000))}>Média: {money(row.avg)}</button>
+          <button type="button" className="pill pill-sm" onClick={() => setAmount(centsToInput(Math.ceil((row.avg * 0.9) / 1000) * 1000))}>10% abaixo da média</button>
+        </div>
+      )}
+      <div className="hint">Neste mês: {money(row.spent)}. O aviso aparece aos 85% e ao passar do limite.</div>
     </Sheet>
   );
 }

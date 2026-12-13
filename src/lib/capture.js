@@ -103,32 +103,4 @@ export async function prepareFile(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-/** Item financeiro sugerido pela IA → lançamento (gasto/receita) ou conta (a pagar/receber). */
-export function finToRecord(f, { transcript, source }) {
-  const today = new Date(); const pad2 = (n) => String(n).padStart(2, '0');
-  const todayISO = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
-  const date = f.date || todayISO;
-  const notes = [f.items ? `Itens: ${f.items}` : null].filter(Boolean).join('\n') || null;
-  if (f.tipo === 'gasto' || f.tipo === 'receita') {
-    const kind = f.tipo === 'receita' ? 'entrada' : 'saida';
-    const method = f.method === 'cartao' && kind === 'entrada' ? 'pix' : (f.method || 'pix');
-    return {
-      table: 'txs',
-      row: {
-        kind, amount_cents: f.amount_cents, description: f.descricao, category: f.category, date, method,
-        card_id: method === 'cartao' ? f.card_id : null, installments: method === 'cartao' ? f.installments : null,
-        paid: method === 'cartao' ? true : date <= todayISO, source, raw_input: transcript || null, notes
-      }
-    };
-  }
-  const kind = f.tipo === 'conta_receber' ? 'entrada' : 'saida';
-  return {
-    table: 'bills',
-    row: {
-      kind, name: f.descricao || (kind === 'entrada' ? 'A receber' : 'Conta'), amount_cents: f.amount_cents, category: f.category,
-      method: f.method || (f.barcode ? 'boleto' : f.pix ? 'pix' : 'boleto'), card_id: f.method === 'cartao' ? f.card_id : null,
-      recurrence: f.monthly ? 'mensal' : 'unica', due_day: f.monthly ? Number(date.slice(8, 10)) : null,
-      due_date: f.monthly ? null : date, barcode: f.barcode, pix_code: f.pix, notes, source
-    }
-  };
-}
+export { finToRecord } from './fin';

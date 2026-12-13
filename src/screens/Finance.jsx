@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useFin } from '../lib/finStore';
 import {
-  addMonths, category, currentInvoiceRef, dayLabel, forecast, invoice, isoDate, limitUsed, methodName,
+  addMonths, budgetRows, category, currentInvoiceRef, dayLabel, forecast, invoice, isoDate, limitUsed, methodName,
   monthAgenda, monthLabel, monthOf, monthShort, money, cashMonth
 } from '../lib/fin';
 import BillRow from '../components/BillRow';
-import { Seg } from '../components/FinSheets';
+import { BudgetSheet, Seg } from '../components/FinSheets';
 import { IconBack, IconChevron, IconPlus } from '../components/Icons';
 
 const TABS = [['resumo', 'Resumo'], ['contas', 'Contas'], ['extrato', 'Extrato'], ['cartoes', 'Cartões']];
@@ -31,10 +31,15 @@ function Group({ title, tone, items, onOpen, today }) {
   );
 }
 
-function Summary({ ref_, data, today, onNewTx, onGoTab }) {
+function Summary({ ref_, data, today, onNewTx, onGoTab, cardsById }) {
+  const fin = useFin();
   const f = useMemo(() => forecast(ref_, data, today), [ref_, data, today]);
-  const cats = Object.entries(f.summary.byCat).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const max = cats[0]?.[1] || 1;
+  const rows = useMemo(() => budgetRows(ref_, data.txs, cardsById), [ref_, data.txs, cardsById, fin.categories]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [editing, setEditing] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+  const alerts = rows.filter((r) => r.status === 'passou' || r.status === 'perto');
+  const list = showAll ? rows : rows.slice(0, 7);
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.spent, r.budget)));
   return (
     <>
       <div className="stats">
@@ -46,17 +51,29 @@ function Summary({ ref_, data, today, onNewTx, onGoTab }) {
         <span><strong>{money(f.toPay)}</strong> ainda a pagar{f.toReceive ? <> · <strong>{money(f.toReceive)}</strong> a receber</> : null}</span>
         <IconChevron size={16} />
       </button>
-      {cats.length > 0 ? (
+      {alerts.length > 0 && (
+        <div className="card fin-callout tone-warn-box">
+          <span>{alerts.map((r) => `${r.cat.name} ${r.status === 'passou' ? 'passou do limite' : `em ${Math.round(r.pct * 100)}%`}`).join(' · ')}</span>
+        </div>
+      )}
+      {rows.length > 0 ? (
         <section className="section">
-          <h2 className="section-title tone-muted">Para onde foi</h2>
+          <h2 className="section-title tone-muted">Orçamento do mês <span className="count">toque para pôr limite</span></h2>
           <div className="card cat-bars">
-            {cats.map(([id, v]) => (
-              <div key={id} className="cat-bar">
-                <div className="cat-bar-top"><span>{category(id).icon} {category(id).name}</span><span className="mono">{money(v)}</span></div>
-                <div className="cat-bar-track"><span style={{ width: `${Math.max(3, (v / max) * 100)}%` }} /></div>
-              </div>
+            {list.map((r) => (
+              <button key={r.cat.id} type="button" className={`cat-bar as-btn is-${r.status}`} onClick={() => setEditing(r)}>
+                <div className="cat-bar-top">
+                  <span>{r.cat.icon} {r.cat.name}</span>
+                  <span className="mono">{money(r.spent)}{r.budget ? <span className="muted"> / {money(r.budget)}</span> : null}</span>
+                </div>
+                <div className="cat-bar-track">
+                  <span style={{ width: `${Math.max(2, Math.min(100, (r.spent / (r.budget || max)) * 100))}%` }} />
+                </div>
+                {r.avg > 0 && <div className="muted small">média {money(r.avg)}</div>}
+              </button>
             ))}
           </div>
+          {rows.length > 7 && <button type="button" className="link-btn" onClick={() => setShowAll(!showAll)}>{showAll ? 'Mostrar menos' : `Ver todas (${rows.length})`}</button>}
         </section>
       ) : (
         <div className="empty">
@@ -65,6 +82,7 @@ function Summary({ ref_, data, today, onNewTx, onGoTab }) {
           <button type="button" className="btn btn-primary" onClick={onNewTx}><IconPlus size={18} />Lançar</button>
         </div>
       )}
+      {editing && <BudgetSheet row={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -230,7 +248,7 @@ export default function Finance({ onNewTx, onOpenTx, onNewBill, onOpenBill, onNe
       <Seg label="Seção" value={tab} options={TABS} onChange={setTab} />
       {tab !== 'cartoes' && <MonthBar ref_={ref_} setRef={setRef} />}
       {!fin.ready && <div className="splash-inline"><div className="spinner" /></div>}
-      {fin.ready && tab === 'resumo' && <Summary ref_={ref_} data={data} today={today} onNewTx={() => onNewTx({})} onGoTab={setTab} />}
+      {fin.ready && tab === 'resumo' && <Summary ref_={ref_} data={data} today={today} cardsById={fin.cardsById} onNewTx={() => onNewTx({})} onGoTab={setTab} />}
       {fin.ready && tab === 'contas' && <Bills ref_={ref_} data={data} today={today} bills={fin.bills} onOpenItem={openItem} onNewBill={() => onNewBill({})} />}
       {fin.ready && tab === 'extrato' && <Statement ref_={ref_} txs={fin.txs} cardsById={fin.cardsById} onOpenTx={onOpenTx} />}
       {fin.ready && tab === 'cartoes' && <Cards cards={fin.activeCards} txs={fin.txs} today={today} onOpenTx={onOpenTx} onEditCard={onEditCard} onNewCard={onNewCard} onOpenItem={openItem} />}

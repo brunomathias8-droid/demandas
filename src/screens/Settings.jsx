@@ -3,6 +3,7 @@ import { IconBack, IconCheck } from '../components/Icons';
 import NotificationSettings from '../components/NotificationSettings';
 import WhatsAppSettings from '../components/WhatsAppSettings';
 import CalendarSettings from '../components/CalendarSettings';
+import RitmoImport from '../components/RitmoImport';
 
 export const THEMES = [
   { id: 'escuro', label: 'Escuro', desc: 'Preto com verde-limão', bg: '#0D0E11', fg: '#F1F2F4', ac: '#C8F25A' },
@@ -38,6 +39,7 @@ export default function Settings({ theme, setTheme, onBack, name, setName }) {
       </section>
 
       {cloud && session && <NotificationSettings />}
+      <RitmoImport />
       {cloud && session && <CalendarSettings />}
       {cloud && session && <WhatsAppSettings />}
 

@@ -60,7 +60,7 @@ export default function WhatsAppSettings() {
 
   return (
     <section className="section">
-      <h2 className="section-title tone-muted">WhatsApp</h2>
+      <h2 className="section-title tone-muted">Atalho do iPhone: WhatsApp, fotos e PDF</h2>
       <div className="card settings-list">
         <div className="settings-row">
           <span>Atalho “Enviar para Demandas”</span>
@@ -96,6 +96,7 @@ export default function WhatsAppSettings() {
           <li>Em Corpo da Solicitação, escolha <strong>Formulário</strong>, adicione um campo do tipo <strong>Arquivo</strong>, chame de <strong>conteudo</strong> e escolha como valor <strong>Entrada do Atalho</strong>.</li>
           <li>Adicione a ação <strong>Mostrar Notificação</strong> com o resultado de <strong>Conteúdo do URL</strong>.</li>
           <li>No WhatsApp: segure uma mensagem ou áudio › <strong>Encaminhar</strong> › ícone de compartilhar (canto inferior esquerdo) › role até o fim › <strong>Enviar para Demandas</strong>. Use <strong>Editar Ações</strong> para deixá-lo no topo.</li>
+          <li>Foto de nota fiscal ou cupom, print de comprovante ou PDF de boleto: <strong>Compartilhar</strong> › <strong>Enviar para Demandas</strong>. O gasto ou a conta a pagar é lançado direto em Finanças, e a notificação mostra o que foi lançado. Se já tinha o atalho, não precisa mudar nada.</li>
         </ol>
       )}
     </section>

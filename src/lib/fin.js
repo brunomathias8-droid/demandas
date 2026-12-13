@@ -26,9 +26,23 @@ export const CATEGORIES = [
   { id: 'reembolso', name: 'Reembolsos', icon: '↩️', kind: 'entrada' },
   { id: 'outrasent', name: 'Outras entradas', icon: '💵', kind: 'entrada' }
 ];
-const CAT = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
-export const category = (id) => CAT[id] || CAT.outros;
-export const categoriesFor = (kind) => CATEGORIES.filter((c) => c.kind === (kind === 'entrada' ? 'entrada' : 'saida'));
+let CAT_LIST = CATEGORIES.map((c) => ({ ...c, budget: 0 }));
+let CAT = Object.fromEntries(CAT_LIST.map((c) => [c.id, c]));
+/** As categorias da pessoa (tabela fin_categories) mudam nome, ícone e limite das padrão e acrescentam novas. */
+export function setUserCategories(rows = []) {
+  const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+  const merged = CATEGORIES.map((c) => {
+    const u = by[c.id];
+    return u ? { ...c, name: u.name || c.name, icon: u.icon || c.icon, budget: Number(u.budget_cents) || 0, hidden: !!u.hidden } : { ...c, budget: 0 };
+  });
+  for (const r of rows) {
+    if (CATEGORIES.some((c) => c.id === r.key)) continue;
+    merged.push({ id: r.key, name: r.name, icon: r.icon || '📦', kind: r.kind || 'saida', group: r.grp || 'livre', budget: Number(r.budget_cents) || 0, hidden: !!r.hidden });
+  }
+  CAT_LIST = merged; CAT = Object.fromEntries(merged.map((c) => [c.id, c]));
+}
+export const category = (id) => CAT[id] || { id, name: id || 'Outros', icon: '📦', kind: 'saida', group: 'livre', budget: 0 };
+export const categoriesFor = (kind) => CAT_LIST.filter((c) => !c.hidden && c.kind === (kind === 'entrada' ? 'entrada' : 'saida'));
 
 export const METHODS = [
   { id: 'pix', name: 'Pix' },
@@ -229,4 +243,64 @@ export function forecast(ref, data, today = isoDate()) {
     toReceive: agenda.filter((x) => x.income).reduce((a, x) => a + x.amount, 0),
     summary: s
   };
+}
+
+/* ------------------------------ montar registros ------------------------------ */
+const uuid = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+
+/** Compra parcelada no cartão vira uma linha por parcela (mesmo dia nos meses seguintes). */
+export function expandInstallments(tx) {
+  const n = Math.max(1, Math.min(48, Number(tx.installments) || 1));
+  if (n === 1 || tx.method !== 'cartao') return [{ ...tx, installments: null, installment: null }];
+  const group = uuid(); const values = splitInstallments(tx.amount_cents, n); const dates = installmentDates(tx.date, n);
+  return values.map((v, i) => ({
+    ...tx, amount_cents: v, date: dates[i], installment: i + 1, installments: n, group_id: group,
+    description: tx.description ? `${tx.description} (${i + 1}/${n})` : `Parcela ${i + 1}/${n}`
+  }));
+}
+
+/** Item financeiro sugerido pela IA → lançamento (gasto/receita) ou conta (a pagar/receber). */
+export function finToRecord(f, { transcript, source, today = isoDate() }) {
+  const date = f.date || today;
+  const notes = f.items ? `Itens: ${f.items}` : null;
+  if (f.tipo === 'gasto' || f.tipo === 'receita') {
+    const kind = f.tipo === 'receita' ? 'entrada' : 'saida';
+    const method = f.method === 'cartao' && kind === 'entrada' ? 'pix' : (f.method || 'pix');
+    return {
+      table: 'txs',
+      row: {
+        kind, amount_cents: f.amount_cents, description: f.descricao, category: f.category, date, method,
+        card_id: method === 'cartao' ? f.card_id : null, installments: method === 'cartao' ? f.installments : null,
+        paid: method === 'cartao' ? true : date <= today, source, raw_input: transcript || null, notes
+      }
+    };
+  }
+  const kind = f.tipo === 'conta_receber' ? 'entrada' : 'saida';
+  return {
+    table: 'bills',
+    row: {
+      kind, name: f.descricao || (kind === 'entrada' ? 'A receber' : 'Conta'), amount_cents: f.amount_cents, category: f.category,
+      method: f.method || (f.barcode ? 'boleto' : f.pix ? 'pix' : 'boleto'), card_id: f.method === 'cartao' ? f.card_id : null,
+      recurrence: f.monthly ? 'mensal' : 'unica', due_day: f.monthly ? Number(date.slice(8, 10)) : null,
+      due_date: f.monthly ? null : date, starts_on: f.monthly ? monthOf(today) : null,
+      barcode: f.barcode, pix_code: f.pix, notes, source
+    }
+  };
+}
+
+/* ------------------------------ orçamento ------------------------------ */
+/** Gasto de cada categoria no mês contra o limite e a média dos 3 meses anteriores. */
+export function budgetRows(ref, txs, cardsById) {
+  const cur = monthSummary(ref, txs, cardsById).byCat;
+  const prev = [1, 2, 3].map((i) => monthSummary(addMonths(ref, -i), txs, cardsById));
+  const withData = prev.filter((p) => p.expense > 0);
+  return categoriesFor('saida')
+    .map((c) => {
+      const spent = cur[c.id] || 0;
+      const avg = withData.length ? Math.round(withData.reduce((a, p) => a + (p.byCat[c.id] || 0), 0) / withData.length) : 0;
+      const pct = c.budget ? spent / c.budget : null;
+      return { cat: c, spent, budget: c.budget, avg, pct, status: pct === null ? 'livre' : pct > 1 ? 'passou' : pct >= 0.85 ? 'perto' : 'ok' };
+    })
+    .filter((r) => r.spent || r.budget || r.avg)
+    .sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1) || b.spent - a.spent);
 }

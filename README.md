@@ -19,6 +19,10 @@ App pessoal de gestão de demandas: registre o que precisa fazer, falar ou lembr
 - Botão do centro: fale, escreva ou mande a foto de uma nota fiscal, cupom, boleto ou PDF. O Claude lê e separa tarefas e movimentos de dinheiro; você confere antes de salvar.
 - Avisos: `api/notify.js` manda, uma vez por dia no horário escolhido (padrão 9:00), as contas que vencem em 3 dias, amanhã, hoje e as atrasadas, até serem marcadas como pagas. Contas em débito automático não avisam.
 - Calendário do iPhone: Ajustes › Contas no calendário do iPhone › Criar endereço › Assinar no iPhone. `api/ics.js` entrega os vencimentos do mês anterior aos próximos 3 meses.
+- SQL: `supabase/migrations/005_financas_importacao.sql` (marca de importação, categorias com limite do mês, tarefas vindas de foto).
+- Trazer do RitMo: Ajustes › Trazer do RitMo. Entra com nome e PIN do RitMo (o PIN não fica guardado), traz cartões, contas fixas, lançamentos dos últimos 24 meses e categorias com limite. Importar de novo atualiza, não duplica. Aportes, resgates e transferências ficam de fora por enquanto.
+- Orçamento: em Finanças › Resumo, cada categoria mostra o gasto do mês, o limite e a média dos 3 meses anteriores; aviso aos 85% e ao passar.
+- Atalho do iPhone: o mesmo atalho do WhatsApp aceita foto (inclusive HEIC) e PDF. Nota ou boleto é lançado direto em Finanças.
 
 ## Como funciona
 

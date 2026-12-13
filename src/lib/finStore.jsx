@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
 import { useStore } from './store';
-import { installmentDates, isoDate, monthOf, splitInstallments } from './fin';
+import { expandInstallments, isoDate, monthOf, setUserCategories } from './fin';
+import { mapRitmo } from './ritmo';
 
 // Dados do financeiro: cartões, contas (a pagar e a receber) e lançamentos.
 // Mesmo jeito do store das tarefas: muda na tela na hora e grava no Supabase; sem conta, fica no aparelho.
@@ -31,19 +32,24 @@ export function FinProvider({ children }) {
   const { cloud, session, showToast } = useStore();
   const [ready, setReady] = useState(false);
   const [data, setData] = useState({ cards: [], bills: [], txs: [] });
+  const [cats, setCatsState] = useState([]);
+  const setCats = useCallback((rows) => { setUserCategories(rows); setCatsState(rows); }, []);
 
   const fail = useCallback((err) => { console.error(err); showToast('Não consegui salvar. Verifique a conexão.'); }, [showToast]);
 
   // ---------- carregamento ----------
   useEffect(() => {
     if (cloud) return;
-    try { const raw = localStorage.getItem(LOCAL_KEY); if (raw) setData({ cards: [], bills: [], txs: [], ...JSON.parse(raw) }); } catch { /* */ }
+    try {
+      const raw = localStorage.getItem(LOCAL_KEY);
+      if (raw) { const j = JSON.parse(raw); setData({ cards: j.cards || [], bills: j.bills || [], txs: j.txs || [] }); setCats(j.categories || []); }
+    } catch { /* */ }
     setReady(true);
-  }, [cloud]);
+  }, [cloud, setCats]);
   useEffect(() => {
     if (cloud || !ready) return;
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(data)); } catch { /* sem espaço */ }
-  }, [cloud, ready, data]);
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ...data, categories: cats })); } catch { /* sem espaço */ }
+  }, [cloud, ready, data, cats]);
 
   const fetchAll = useCallback(async () => {
     if (!cloud || !session) return;
@@ -59,7 +65,9 @@ export function FinProvider({ children }) {
       setReady(true); return;
     }
     setData({ cards: c.data, bills: b.data, txs: t.data }); setReady(true);
-  }, [cloud, session, fail]);
+    const k = await supabase.from('fin_categories').select('*');
+    if (!k.error) setCats(k.data);
+  }, [cloud, session, fail, setCats]);
 
   useEffect(() => {
     if (!cloud) return;
@@ -106,15 +114,7 @@ export function FinProvider({ children }) {
 
   // ---------- ações do financeiro ----------
   /** Lança um gasto ou receita; compra parcelada no cartão vira uma linha por parcela. */
-  const addTx = useCallback(async (tx) => {
-    const n = Math.max(1, Math.min(48, Number(tx.installments) || 1));
-    if (n === 1 || tx.method !== 'cartao') return insert('txs', [{ ...tx, installments: null, installment: null }]);
-    const group = uid(); const values = splitInstallments(tx.amount_cents, n); const dates = installmentDates(tx.date, n);
-    return insert('txs', values.map((v, i) => ({
-      ...tx, amount_cents: v, date: dates[i], installment: i + 1, installments: n, group_id: group,
-      description: tx.description ? `${tx.description} (${i + 1}/${n})` : `Parcela ${i + 1}/${n}`
-    })));
-  }, [insert]);
+  const addTx = useCallback((tx) => insert('txs', expandInstallments(tx)), [insert]);
 
   const deleteTx = useCallback((tx) => {
     const rows = tx.group_id ? data.txs.filter((x) => x.group_id === tx.group_id) : [tx];
@@ -159,6 +159,43 @@ export function FinProvider({ children }) {
   /** Encerrar uma conta fixa: deixa de aparecer a partir do mês seguinte, o histórico fica. */
   const endBill = useCallback((b) => update('bills', b.id, { ends_on: monthOf(isoDate()) }), [update]);
 
+  /** Limite do mês de uma categoria (0 = sem limite). */
+  const setBudget = useCallback(async (cat, cents) => {
+    const row = { key: cat.id, name: cat.name, icon: cat.icon, kind: cat.kind, grp: cat.group || 'livre', budget_cents: cents, hidden: !!cat.hidden };
+    const next = [...cats.filter((x) => x.key !== cat.id), row];
+    setCats(next);
+    if (cloud) {
+      const { error } = await supabase.from('fin_categories').upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: 'user_id,key' });
+      if (error) { setCats(cats); fail(error); }
+    }
+  }, [cats, cloud, fail, setCats]);
+
+  /** Importa o que veio do RitMo. Importar de novo atualiza os mesmos registros (import_ref). */
+  const importRitmo = useCallback(async (boot) => {
+    const m = mapRitmo(boot, data);
+    if (cloud) {
+      const up = async (table, rows) => {
+        for (let i = 0; i < rows.length; i += 400) {
+          const { error } = await supabase.from(table).upsert(rows.slice(i, i + 400), { onConflict: 'user_id,import_ref' });
+          if (error) throw error;
+        }
+      };
+      await up('fin_cards', m.cards);
+      await up('fin_bills', m.bills);
+      await up('fin_transactions', m.txs);
+      if (m.categories.length) {
+        const { error } = await supabase.from('fin_categories').upsert(m.categories, { onConflict: 'user_id,key' });
+        if (error) throw error;
+      }
+      await fetchAll();
+    } else {
+      const merge = (old, rows) => { const ids = new Set(rows.map((r) => r.id)); return [...rows.map((r) => ({ created_at: nowISO(), ...r })), ...old.filter((x) => !ids.has(x.id))]; };
+      setData((d) => ({ cards: merge(d.cards, m.cards), bills: merge(d.bills, m.bills.map((b) => ({ ...DEFAULTS.bills, ...b }))), txs: merge(d.txs, m.txs.map((t) => ({ ...DEFAULTS.txs, ...t }))) }));
+      if (m.categories.length) setCats([...cats.filter((x) => !m.categories.some((c) => c.key === x.key)), ...m.categories]);
+    }
+    return { cards: m.cards.length, bills: m.bills.length, txs: m.txs.length, skipped: m.skipped };
+  }, [cloud, data, cats, fetchAll, setCats]);
+
   const cardsById = useMemo(() => Object.fromEntries(data.cards.map((c) => [c.id, c])), [data.cards]);
   const activeCards = useMemo(() => data.cards.filter((c) => c.active !== false), [data.cards]);
 
@@ -167,7 +204,7 @@ export function FinProvider({ children }) {
     addTx, updateTx: (id, p) => update('txs', id, p), deleteTx,
     addBill, updateBill: (id, p) => update('bills', id, p), deleteBill, endBill,
     addCard: (c) => insert('cards', [c]), updateCard: (id, p) => update('cards', id, p),
-    markPaid, undoPaid, refresh: fetchAll
+    markPaid, undoPaid, refresh: fetchAll, categories: cats, setBudget, importRitmo
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
