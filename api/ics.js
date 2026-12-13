@@ -3,6 +3,7 @@
 import { adminClient, localParts } from './_lib/server.js';
 import { addDaysISO, addMonths, money, monthAgenda, monthOf } from '../src/lib/fin.js';
 import { expandEvents, minutes } from '../src/lib/agenda.js';
+import { tripAgendaItems } from '../src/lib/casa.js';
 
 const esc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 const ymd = (iso) => iso.replace(/-/g, '');
@@ -26,12 +27,14 @@ export default async function handler(req, res) {
   const { data: prof } = await db.from('profiles').select('user_id,tz').eq('calendar_token', token).maybeSingle();
   if (!prof) return res.status(404).send('Não encontrado');
   const uid = prof.user_id;
-  const [b, c, t, ev, tk] = await Promise.all([
+  const [b, c, t, ev, tk, tr, ti] = await Promise.all([
     db.from('fin_bills').select('*').eq('user_id', uid).eq('active', true),
     db.from('fin_cards').select('*').eq('user_id', uid).eq('active', true),
     db.from('fin_transactions').select('id,date,kind,amount_cents,method,card_id,bill_id,ref_month,paid,category,description').eq('user_id', uid),
     db.from('events').select('*').eq('user_id', uid),
-    db.from('tasks').select('id,title,due_at,due_all_day,notes').eq('user_id', uid).eq('status', 'open').not('due_at', 'is', null)
+    db.from('tasks').select('id,title,due_at,due_all_day,notes').eq('user_id', uid).eq('status', 'open').not('due_at', 'is', null),
+    db.from('trips').select('*').eq('user_id', uid),
+    db.from('trip_items').select('*').eq('user_id', uid).in('kind', ['roteiro', 'reserva'])
   ]);
   const tz = prof.tz || 'America/Fortaleza';
   const data = { bills: b.data || [], cards: c.data || [], txs: t.data || [] };
@@ -81,6 +84,25 @@ export default async function handler(req, res) {
     if (k.due_all_day) lines.push(`DTSTART;VALUE=DATE:${ymd(p.date)}`, `DTEND;VALUE=DATE:${ymd(nextDay(p.date))}`);
     else { const e2 = plus(p.time, 30); lines.push(`DTSTART;TZID=${tz}:${dt(p.date, p.time)}`, `DTEND;TZID=${tz}:${dt(addDaysISO(p.date, e2.day), e2.hm)}`); }
     if (k.notes) lines.push(`DESCRIPTION:${esc(k.notes)}`);
+    lines.push('END:VEVENT');
+  }
+  // Viagens: a viagem inteira como um evento de dia todo, e o roteiro, as reservas e os prazos delas
+  const trips = tr.data || [];
+  for (const v of trips) {
+    if (v.end_date < addDaysISO(today, -60)) continue;
+    lines.push('BEGIN:VEVENT', `UID:trip-${v.id}@app-unico`, `DTSTAMP:${stamp}`, `SUMMARY:${esc(`✈️ ${v.name}`)}`, 'TRANSP:TRANSPARENT',
+      `DTSTART;VALUE=DATE:${ymd(v.start_date)}`, `DTEND;VALUE=DATE:${ymd(nextDay(v.end_date))}`);
+    if (v.destination) lines.push(`LOCATION:${esc(v.destination)}`);
+    lines.push('END:VEVENT');
+  }
+  for (const x of tripAgendaItems(trips, ti.data || [], addDaysISO(today, -60), addDaysISO(today, 365))) {
+    if (x.type !== 'trip_item') continue;
+    lines.push('BEGIN:VEVENT', `UID:${x.key.replace(/:/g, '-')}@app-unico`, `DTSTAMP:${stamp}`, `SUMMARY:${esc(x.title)}`);
+    if (x.start) { const e2 = x.end && minutes(x.end) > minutes(x.start) ? { day: 0, hm: x.end } : plus(x.start, 60); lines.push(`DTSTART;TZID=${tz}:${dt(x.date, x.start)}`, `DTEND;TZID=${tz}:${dt(addDaysISO(x.date, e2.day), e2.hm)}`); }
+    else lines.push(`DTSTART;VALUE=DATE:${ymd(x.date)}`, `DTEND;VALUE=DATE:${ymd(nextDay(x.date))}`, 'TRANSP:TRANSPARENT');
+    if (x.location) lines.push(`LOCATION:${esc(x.location)}`);
+    const desc = [x.sub, x.item.code ? `Código: ${x.item.code}` : null, x.item.notes].filter(Boolean).join('\n');
+    if (desc) lines.push(`DESCRIPTION:${esc(desc)}`);
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');

@@ -73,7 +73,7 @@ export default function Settings({ theme, setTheme, onBack, name, setName }) {
         {!cloud && <p className="hint">Modo local: os dados ficam salvos só neste navegador. Com o Supabase configurado, passam a sincronizar entre aparelhos.</p>}
       </section>
 
-      <p className="hint center">Versão 0.6 · Agenda</p>
+      <p className="hint center">Versão 0.7 · Viagens, compras e hábitos</p>
     </div>
   );
 }

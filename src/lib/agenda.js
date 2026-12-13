@@ -49,11 +49,11 @@ const byTime = (a, b) => (a.date.localeCompare(b.date)) || ((a.start || '') === 
  * Junta tudo por dia: compromissos do app, eventos do iPhone, tarefas com prazo e contas.
  * Cada item: { key, type: 'event' | 'external' | 'task' | 'bill', date, start, title, … }.
  */
-export function agendaDays(from, to, { events = [], external = [], tasks = [], bills = [] }) {
+export function agendaDays(from, to, { events = [], external = [], tasks = [], bills = [], extra = [] }) {
   const items = [
     ...expandEvents(events, from, to),
     ...external.filter((e) => e.date <= to && (e.end_date || e.date) >= from),
-    ...tasks, ...bills
+    ...tasks, ...bills, ...extra
   ];
   const days = new Map();
   for (let d = from; d <= to; d = addDaysISO(d, 1)) days.set(d, []);

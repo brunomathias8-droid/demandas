@@ -34,6 +34,16 @@ App pessoal de gestão de demandas: registre o que precisa fazer, falar ou lembr
 - Mandar para o iPhone: o endereço de Ajustes › Agenda e contas no calendário do iPhone agora leva compromissos, tarefas com prazo e vencimentos.
 - Menu: Hoje · Agenda · + · Tarefas · Finanças. A Entrada fica em Tarefas (com o número no ícone) e no Hoje.
 
+## Viagens, compras e hábitos (passo 4 do app único)
+
+Rode `supabase/migrations/007_viagens_casa.sql` no SQL Editor do Supabase, depois do 004, 005 e 006.
+
+- **Viagens** (o essencial do Rumo, para uma pessoa): roteiro por dia, reservas (código, prazo para pagar, cancelamento grátis até), mala com lista pronta e gastos na moeda local com cotação em reais. O custo da viagem e o que falta pagar ficam no topo, comparados com o orçamento. Cada gasto pode ir para o extrato do financeiro (categoria Viagens).
+- A viagem, o roteiro, as reservas e os prazos aparecem na Agenda e no calendário assinado do iPhone.
+- **Compras**: listas Mercado e Para a casa; vários itens de uma vez separados por vírgula.
+- **Hábitos**: dias da semana de cada um, marcar hoje ou ontem, sequência de dias e taxa dos últimos 30 dias. Os de hoje aparecem no Hoje.
+- Fora por enquanto: divisão de gastos entre famílias, votações e mapa do Rumo.
+
 ## Como funciona
 
 - **Sem configuração**, o app roda em modo local: os dados ficam só no navegador do aparelho.

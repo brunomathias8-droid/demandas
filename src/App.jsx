@@ -17,6 +17,9 @@ import Agenda from './screens/Agenda';
 import EventSheet from './components/EventSheet';
 import ExternalSheet from './components/ExternalSheet';
 import { BillSheet, CardSheet, TxSheet } from './components/FinSheets';
+import Viagens from './screens/Viagens';
+import Casa from './screens/Casa';
+import { TripItemSheet, TripSheet } from './components/TripSheets';
 import { IconCalendar, IconGrid, IconPlus, IconSun, IconWallet } from './components/Icons';
 
 const THEME_COLOR = { escuro: '#0D0E11', calmo: '#F6F6F3', quente: '#F3ECE2' };
@@ -29,7 +32,7 @@ export default function App() {
 
   const [theme, setTheme] = useState(() => read('demandas.theme', 'escuro'));
   const [name, setName] = useState(() => read('demandas.name', 'Bruno'));
-  const [tab, setTab] = useState(() => (['financas', 'agenda'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'hoje'));
+  const [tab, setTab] = useState(() => (['financas', 'agenda', 'viagens', 'casa'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'hoje'));
   const [detail, setDetail] = useState(undefined); // undefined = fechado; null = "sem demanda"; id
   const [settings, setSettings] = useState(false);
   const [taskSheet, setTaskSheet] = useState(null);
@@ -40,6 +43,10 @@ export default function App() {
   const [cardSheet, setCardSheet] = useState(null);
   const [eventSheet, setEventSheet] = useState(null);
   const [extSheet, setExtSheet] = useState(null);
+  const [tripId, setTripId] = useState(null);
+  const [casaTab, setCasaTab] = useState('compras');
+  const [tripSheet, setTripSheet] = useState(null);
+  const [tripItemSheet, setTripItemSheet] = useState(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -47,7 +54,7 @@ export default function App() {
     write('demandas.theme', theme);
   }, [theme]);
   useEffect(() => { write('demandas.name', name); }, [name]);
-  useEffect(() => { window.scrollTo(0, 0); }, [tab, detail, settings]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab, detail, settings, tripId]);
 
   // Selo no ícone: atrasadas + hoje
   const badgeCount = useMemo(() => { const b = bucketize(tasks); return b.late.length + b.today.length; }, [tasks]);
@@ -97,6 +104,8 @@ export default function App() {
   const openAgendaItem = (item, day) => {
     if (item.type === 'event') setEventSheet({ event: item.event, day });
     else if (item.type === 'task') openTask(item.task);
+    else if (item.type === 'trip') { setTripId(item.trip.id); go('viagens'); }
+    else if (item.type === 'trip_item') setTripItemSheet({ trip: item.trip, item: item.item });
     else if (item.type === 'bill') { if (item.bill.type === 'bill') setBillSheet({ bill: item.bill.bill }); else if (item.bill.type === 'tx') setTxSheet({ tx: item.bill.tx }); else go('financas'); }
     else setExtSheet(item);
   };
@@ -120,10 +129,21 @@ export default function App() {
         onOpenTask={openTask} onNewTask={newTask} onGoInbox={() => go('entrada')} onSettings={() => setSettings(true)}
         onSearch={() => go('buscar')} onOpenBill={(b) => setBillSheet({ bill: b })} onOpenTx={(t) => setTxSheet({ tx: t })}
         onGoFinance={() => go('financas')} onOpenAgendaItem={openAgendaItem} onGoAgenda={() => go('agenda')} userName={name.trim()}
+        onGoTrips={(id) => { setTripId(id || null); go('viagens'); }} onGoCasa={(t) => { setCasaTab(t || 'compras'); go('casa'); }}
       />
     );
   } else if (tab === 'agenda') {
-    screen = <Agenda onNewEvent={(d) => setEventSheet({ defaults: d })} onOpenItem={openAgendaItem} />;
+    screen = <Agenda onNewEvent={(d) => setEventSheet({ defaults: d })} onOpenItem={openAgendaItem} onTrips={() => { setTripId(null); go('viagens'); }} />;
+  } else if (tab === 'viagens') {
+    screen = (
+      <Viagens
+        tripId={tripId} setTripId={setTripId} onBack={() => go('hoje')}
+        onNewTrip={() => setTripSheet({})} onEditTrip={(t) => setTripSheet({ trip: t })}
+        onItem={(trip, it) => setTripItemSheet(it.id ? { trip, item: it } : { trip, defaults: it })}
+      />
+    );
+  } else if (tab === 'casa') {
+    screen = <Casa key={casaTab} initialTab={casaTab} onBack={() => go('hoje')} />;
   } else if (tab === 'financas') {
     screen = (
       <Finance
@@ -177,6 +197,8 @@ export default function App() {
       {billSheet && <BillSheet key={billSheet.bill?.id || 'new-bill'} bill={billSheet.bill} defaults={billSheet.defaults} onClose={() => setBillSheet(null)} />}
       {eventSheet && <EventSheet key={eventSheet.event?.id || 'new-ev'} event={eventSheet.event} day={eventSheet.day} defaults={eventSheet.defaults} onClose={() => setEventSheet(null)} />}
       {extSheet && <ExternalSheet item={extSheet} onClose={() => setExtSheet(null)} />}
+      {tripSheet && <TripSheet trip={tripSheet.trip} onClose={() => setTripSheet(null)} onCreated={(t) => { setTripId(t.id); go('viagens'); }} />}
+      {tripItemSheet && <TripItemSheet key={tripItemSheet.item?.id || 'new-ti'} trip={tripItemSheet.trip} item={tripItemSheet.item} defaults={tripItemSheet.defaults} onClose={() => setTripItemSheet(null)} />}
       {cardSheet && <CardSheet card={cardSheet.card} onClose={() => setCardSheet(null)} />}
       {demandSheet && <DemandSheet demand={demandSheet.demand} onClose={() => setDemandSheet(null)} onDeleted={() => setDetail(undefined)} />}
 

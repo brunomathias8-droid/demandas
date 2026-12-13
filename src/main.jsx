@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { StoreProvider } from './lib/store';
 import { FinProvider } from './lib/finStore';
 import { AgendaProvider } from './lib/agendaStore';
+import { CasaProvider } from './lib/casaStore';
 import App from './App';
 import './styles.css';
 
@@ -11,7 +12,9 @@ createRoot(document.getElementById('root')).render(
     <StoreProvider>
       <FinProvider>
         <AgendaProvider>
-          <App />
+          <CasaProvider>
+            <App />
+          </CasaProvider>
         </AgendaProvider>
       </FinProvider>
     </StoreProvider>

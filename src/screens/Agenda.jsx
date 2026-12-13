@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAgenda } from '../lib/agendaStore';
 import { useFin } from '../lib/finStore';
+import { useCasa } from '../lib/casaStore';
+import { tripAgendaItems } from '../lib/casa';
 import { useStore } from '../lib/store';
 import { agendaDays } from '../lib/agenda';
 import { addDaysISO, addMonths, isoDate, monthAgenda, monthOf, money } from '../lib/fin';
@@ -22,6 +24,7 @@ export function useAgendaItems(from, to) {
   const { tasks, demandById } = useStore();
   const fin = useFin();
   const ag = useAgenda();
+  const casa = useCasa();
   useEffect(() => { ag.loadExternal(from, to); }, [from, to, ag.calendars]); // eslint-disable-line react-hooks/exhaustive-deps
   return useMemo(() => {
     const taskItems = tasks.filter((t) => t.status === 'open' && t.due_at).map((t) => ({
@@ -33,14 +36,15 @@ export function useAgendaItems(from, to) {
     const billItems = refs.flatMap((r) => monthAgenda(r, data))
       .filter((x) => x.status !== 'pago' && !(x.type === 'bill' && x.method === 'cartao') && x.due >= from && x.due <= to)
       .map((x) => ({ key: `b:${x.key}`, type: 'bill', bill: x, date: x.due, start: null, title: x.name, amount: x.left ?? x.amount, income: x.income }));
-    return agendaDays(from, to, { events: ag.events, external: ag.external.items, tasks: taskItems, bills: billItems });
-  }, [from, to, tasks, demandById, fin.bills, fin.txs, fin.activeCards, ag.events, ag.external.items]);
+    const extra = tripAgendaItems(casa.trips, casa.items, from, to);
+    return agendaDays(from, to, { events: ag.events, external: ag.external.items, tasks: taskItems, bills: billItems, extra });
+  }, [from, to, tasks, demandById, fin.bills, fin.txs, fin.activeCards, ag.events, ag.external.items, casa.trips, casa.items]);
 }
 
 export function AgendaRow({ item, onOpen }) {
   const time = item.start ? `${item.start}${item.end ? `–${item.end}` : ''}` : item.type === 'bill' ? '' : 'dia todo';
-  const color = item.type === 'event' ? 'var(--accent)' : item.color || 'var(--muted)';
-  const sub = item.type === 'external' ? item.calendar : item.type === 'task' ? 'tarefa' : item.type === 'bill' ? (item.income ? 'a receber' : 'a pagar') : item.event?.repeat ? 'repete' : '';
+  const color = item.type === 'event' ? 'var(--accent)' : item.type.startsWith('trip') ? '#2FD4E6' : item.color || 'var(--muted)';
+  const sub = item.sub ? item.sub : item.type === 'external' ? item.calendar : item.type === 'task' ? 'tarefa' : item.type === 'bill' ? (item.income ? 'a receber' : 'a pagar') : item.event?.repeat ? 'repete' : '';
   return (
     <button type="button" className={`ag-row ag-${item.type}`} onClick={() => onOpen(item)}>
       <span className="ag-time mono">{item.type === 'bill' ? '💳' : time}</span>
@@ -54,7 +58,7 @@ export function AgendaRow({ item, onOpen }) {
   );
 }
 
-export default function Agenda({ onNewEvent, onOpenItem }) {
+export default function Agenda({ onNewEvent, onOpenItem, onTrips }) {
   const today = isoDate();
   const [from, setFrom] = useState(today);
   const to = addDaysISO(from, 13);
@@ -67,7 +71,10 @@ export default function Agenda({ onNewEvent, onOpenItem }) {
     <div className="screen">
       <header className="screen-head">
         <h1 className="display">Agenda</h1>
-        <button type="button" className="icon-btn" aria-label="Novo compromisso" onClick={() => onNewEvent({ date: from > today ? from : today })}><IconPlus /></button>
+        <div className="head-actions">
+          <button type="button" className="pill pill-sm" onClick={onTrips}>✈️ Viagens</button>
+          <button type="button" className="icon-btn" aria-label="Novo compromisso" onClick={() => onNewEvent({ date: from > today ? from : today })}><IconPlus /></button>
+        </div>
       </header>
       <div className="month-bar">
         <button type="button" className="icon-btn" aria-label="Duas semanas antes" onClick={() => setFrom(addDaysISO(from, -14))}><IconBack size={20} /></button>

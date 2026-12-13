@@ -7,6 +7,38 @@ import { AgendaRow, useAgendaItems } from './Agenda';
 import { useFin } from '../lib/finStore';
 import { isoDate, money, upcomingBills } from '../lib/fin';
 import { IconGear, IconPlus, IconSearch } from '../components/Icons';
+import { useCasa } from '../lib/casaStore';
+import { daysBetween } from '../lib/fin';
+import { HabitsToday } from './Casa';
+import { statusWords } from './Viagens';
+
+/** Atalhos para as partes que não estão na barra de baixo, e a viagem que está perto. */
+function Shortcuts({ onGoTrips, onGoCasa }) {
+  const { trips, shopping, habits } = useCasa();
+  const today = isoDate();
+  const trip = trips.filter((t) => t.end_date >= today && daysBetween(today, t.start_date) <= 30).sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
+  const toBuy = shopping.filter((s) => !s.done && s.list === 'mercado').length;
+  return (
+    <>
+      <div className="chips-wrap">
+        <button type="button" className="pill pill-sm" onClick={() => onGoTrips()}>✈️ Viagens</button>
+        <button type="button" className="pill pill-sm" onClick={() => onGoCasa('compras')}>🛒 Compras{toBuy ? ` · ${toBuy}` : ''}</button>
+        <button type="button" className="pill pill-sm" onClick={() => onGoCasa('habitos')}>🔁 Hábitos</button>
+      </div>
+      {trip && (
+        <button type="button" className="card fin-callout" onClick={() => onGoTrips(trip.id)}>
+          <span>✈️ <strong>{trip.name}</strong></span><span className="tone-accent small">{statusWords(trip, today)}</span>
+        </button>
+      )}
+      {habits.length > 0 && (
+        <section className="section">
+          <button type="button" className="section-title as-btn tone-muted" onClick={() => onGoCasa('habitos')}>Hábitos de hoje</button>
+          <HabitsToday compact />
+        </section>
+      )}
+    </>
+  );
+}
 
 /** Compromissos de hoje (do app e do iPhone). */
 function TodayAgenda({ onOpen, onGoAgenda }) {
@@ -62,7 +94,7 @@ function Section({ title, tone, tasks, onOpen, collapsible, initiallyOpen = true
   );
 }
 
-export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, onSearch, onOpenBill, onOpenTx, onGoFinance, onOpenAgendaItem, onGoAgenda, userName }) {
+export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, onSearch, onOpenBill, onOpenTx, onGoFinance, onOpenAgendaItem, onGoAgenda, userName, onGoTrips, onGoCasa }) {
   const { tasks } = useStore();
   const now = new Date();
   const b = useMemo(() => bucketize(tasks, now), [tasks]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,6 +130,7 @@ export default function Today({ onOpenTask, onNewTask, onGoInbox, onSettings, on
         </button>
       </div>
 
+      <Shortcuts onGoTrips={onGoTrips} onGoCasa={onGoCasa} />
       <TodayAgenda onOpen={onOpenAgendaItem} onGoAgenda={onGoAgenda} />
       <BillsWeek onOpenBill={onOpenBill} onOpenTx={onOpenTx} onGoFinance={onGoFinance} />
 
