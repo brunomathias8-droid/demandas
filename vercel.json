@@ -1,7 +1,19 @@
 {
   "functions": {
-    "api/capture.js": { "maxDuration": 60 },
-    "api/inbox.js": { "maxDuration": 60 },
-    "api/notify.js": { "maxDuration": 30 }
+    "api/capture.js": {
+      "maxDuration": 60
+    },
+    "api/inbox.js": {
+      "maxDuration": 60
+    },
+    "api/notify.js": {
+      "maxDuration": 30
+    },
+    "api/ics.js": {
+      "maxDuration": 15
+    },
+    "api/calendars.js": {
+      "maxDuration": 20
+    }
   }
 }

@@ -21,7 +21,7 @@ export function blobToBase64(blob) {
   });
 }
 
-export async function sendCapture({ text, audio, mime, demands }) {
+export async function sendCapture({ text, audio, mime, file, demands, cards = [] }) {
   if (!supabase) throw new Error('A captura inteligente precisa da conta conectada.');
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -31,6 +31,9 @@ export async function sendCapture({ text, audio, mime, demands }) {
     text: text || undefined,
     audio: audio || undefined,
     mime: mime || undefined,
+    file: file || undefined,
+    cards: cards.map((c) => ({ id: c.id, name: c.name })),
+    today: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
     nowLocal: `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
     weekday: WEEK_LONG[now.getDay()],
     demands: demands.map((d) => ({ id: d.id, name: d.name, description: d.description || '', keywords: d.keywords || [] }))
@@ -74,3 +77,30 @@ export function itemToTask(item, { transcript, source }) {
     raw_input: transcript || null
   };
 }
+
+/* ------------------------------ foto ou PDF ------------------------------ */
+const MAX_SIDE = 1800;
+export const MAX_PDF_BYTES = 3 * 1024 * 1024;
+
+/** Foto → JPEG reduzido (lado maior até 1800 px), em base64. PDF vai como está. */
+export async function prepareFile(file) {
+  if (file.type === 'application/pdf') {
+    if (file.size > MAX_PDF_BYTES) throw new Error('PDF muito grande. Mande um de até 3 MB ou uma foto.');
+    return { data: await blobToBase64(file), mime: 'application/pdf', preview: null };
+  }
+  if (!file.type.startsWith('image/')) throw new Error('Mande uma foto ou um PDF.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
+    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * scale); const h = Math.round(img.naturalHeight * scale);
+    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    return { data: await blobToBase64(blob), mime: 'image/jpeg', preview: URL.createObjectURL(blob) };
+  } catch {
+    throw new Error('Não consegui abrir esta imagem. Tente tirar a foto de novo.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export { finToRecord } from './fin';

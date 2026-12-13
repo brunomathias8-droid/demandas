@@ -11,6 +11,39 @@ App pessoal de gestão de demandas: registre o que precisa fazer, falar ou lembr
 | 3 | Notificações no iPhone e resumo da manhã | Pronta |
 | 4 | Atalho do iPhone para enviar mensagens e áudios do WhatsApp | Pronta |
 
+## Financeiro (passo 2 do app único)
+
+- SQL: `supabase/migrations/004_financas.sql` (cartões, contas a pagar e a receber, lançamentos, avisos enviados, endereço do calendário).
+- Telas: **Finanças** (Resumo, Contas, Extrato, Cartões) e, no **Hoje**, as contas atrasadas e as que vencem em 7 dias, com "Paguei" num toque e o código do boleto para copiar.
+- Regras do RitMo: valores em centavos, regime de caixa (compra no cartão conta no mês em que a fatura vence), compra no dia do fechamento ou depois entra na fatura seguinte, pagar a fatura não é despesa nova. Cálculo em `src/lib/fin.js`, testado em `tests/fin.test.js` (`npm test`).
+- Botão do centro: fale, escreva ou mande a foto de uma nota fiscal, cupom, boleto ou PDF. O Claude lê e separa tarefas e movimentos de dinheiro; você confere antes de salvar.
+- Avisos: `api/notify.js` manda, uma vez por dia no horário escolhido (padrão 9:00), as contas que vencem em 3 dias, amanhã, hoje e as atrasadas, até serem marcadas como pagas. Contas em débito automático não avisam.
+- Calendário do iPhone: Ajustes › Contas no calendário do iPhone › Criar endereço › Assinar no iPhone. `api/ics.js` entrega os vencimentos do mês anterior aos próximos 3 meses.
+- SQL: `supabase/migrations/005_financas_importacao.sql` (marca de importação, categorias com limite do mês, tarefas vindas de foto).
+- Trazer do RitMo: Ajustes › Trazer do RitMo. Entra com nome e PIN do RitMo (o PIN não fica guardado), traz cartões, contas fixas, lançamentos dos últimos 24 meses e categorias com limite. Importar de novo atualiza, não duplica. Aportes, resgates e transferências ficam de fora por enquanto.
+- Orçamento: em Finanças › Resumo, cada categoria mostra o gasto do mês, o limite e a média dos 3 meses anteriores; aviso aos 85% e ao passar.
+- Atalho do iPhone: o mesmo atalho do WhatsApp aceita foto (inclusive HEIC) e PDF. Nota ou boleto é lançado direto em Finanças.
+
+## Agenda (passo 3 do app único)
+
+- SQL: `supabase/migrations/006_agenda.sql` (compromissos e calendários de fora).
+- **Agenda** no menu: compromissos do app, eventos do calendário do iPhone, tarefas com prazo e contas a pagar, dia a dia, de 2 em 2 semanas. No **Hoje**, a agenda do dia aparece no topo.
+- Compromissos: dia todo ou com hora, vários dias, repetição (dia, semana, mês, ano) com "só este dia", local, assunto e aviso antes (push, `api/notify.js`).
+- Botão do centro: "dentista quinta às 15h" vira compromisso; convite ou print com data e hora também. O Atalho do iPhone faz o mesmo.
+- Ler o iPhone: Ajustes › Calendários do iPhone dentro do app. Cola o link de "Calendário Público" do iCloud (ou o ICS do Google/Outlook). `api/calendars.js` lê, abre as repetições e converte para o seu fuso.
+- Mandar para o iPhone: o endereço de Ajustes › Agenda e contas no calendário do iPhone agora leva compromissos, tarefas com prazo e vencimentos.
+- Menu: Hoje · Agenda · + · Tarefas · Finanças. A Entrada fica em Tarefas (com o número no ícone) e no Hoje.
+
+## Viagens, compras e hábitos (passo 4 do app único)
+
+Rode `supabase/migrations/007_viagens_casa.sql` no SQL Editor do Supabase, depois do 004, 005 e 006.
+
+- **Viagens** (o essencial do Rumo, para uma pessoa): roteiro por dia, reservas (código, prazo para pagar, cancelamento grátis até), mala com lista pronta e gastos na moeda local com cotação em reais. O custo da viagem e o que falta pagar ficam no topo, comparados com o orçamento. Cada gasto pode ir para o extrato do financeiro (categoria Viagens).
+- A viagem, o roteiro, as reservas e os prazos aparecem na Agenda e no calendário assinado do iPhone.
+- **Compras**: listas Mercado e Para a casa; vários itens de uma vez separados por vírgula.
+- **Hábitos**: dias da semana de cada um, marcar hoje ou ontem, sequência de dias e taxa dos últimos 30 dias. Os de hoje aparecem no Hoje.
+- Fora por enquanto: divisão de gastos entre famílias, votações e mapa do Rumo.
+
 ## Como funciona
 
 - **Sem configuração**, o app roda em modo local: os dados ficam só no navegador do aparelho.
